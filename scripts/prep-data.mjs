@@ -11,6 +11,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'w
 fs.mkdirSync(path.join(root, 'fonts'), { recursive: true });
 
 const pad = n => String(n).padStart(3, '0');
+// Text-only clean-ups (glyphs are untouched): the source has a stray RTL mark, a space inside one word (5:52:12)
+// and a spelling variant at 11:13:3 that differs from Tanzil's Uthmani text. Found with scripts/check-text.mjs.
+const cleanText = (s, a, i, t) => {
+  t = t.replace(/‏/g, '');
+  if (s === 5 && a === 52 && i === 12) t = t.replace(/(رَ) (ة)/, '$1$2');
+  if (s === 11 && a === 13 && i === 3) t = t.replace('افْتَرَاهُ', 'ٱفْتَرَىٰهُ');
+  return t;
+};
 const pages = [];
 for (let p = 1; p <= 604; p++) {
   const j = JSON.parse(fs.readFileSync(path.join(src, 'mushaf', 'QPC1', `page-${pad(p)}.json`), 'utf8'));
@@ -26,9 +34,9 @@ for (let p = 1; p <= 604; p++) {
         const m = w.word.match(/^(.*?)\s+([٠-٩]+)$/);
         if (m) {                                                                      // word + trailing verse number
           const k = w.qpcV1.lastIndexOf(' ');
-          items.push([s, a, i, w.qpcV1.slice(0, k), m[1]]);
+          items.push([s, a, i, w.qpcV1.slice(0, k), cleanText(s, a, i, m[1])]);
           items.push([s, a, 0, w.qpcV1.slice(k + 1)]);
-        } else items.push([s, a, i, w.qpcV1, w.word]);
+        } else items.push([s, a, i, w.qpcV1, cleanText(s, a, i, w.word)]);
       }
       lines.push(['t', items]);
     }

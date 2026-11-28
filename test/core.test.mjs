@@ -72,6 +72,12 @@ test('plan: clamps bad ranges', () => {
   assert.throws(() => createPlan({ s: 200 }));
 });
 
+test('mushaf ext: a saved removed reciter falls back to the default', () => {
+  assert.equal(cleanMushaf({ prefs: { reciter: 'alafasy' } }).prefs.reciter, 'muaiqly');
+  assert.equal(cleanMushaf({ prefs: { reciter: 'husary' } }).prefs.reciter, 'husary');
+  assert.equal(defaultMushaf().prefs.reciter, 'muaiqly');
+});
+
 test('mushaf ext: clean, merge, bookmarks', () => {
   assert.deepEqual(cleanMushaf(null), defaultMushaf());
   const c = cleanMushaf({ prefs: { view: 'bad', speed: 9, repeatAyah: -3, size: 'large' },

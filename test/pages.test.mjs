@@ -58,3 +58,9 @@ test('search: reference, surah name, text with and without diacritics', () => {
 test('every surah ends on or after the page it starts on', () => {
   for (let s = 1; s <= 114; s++) assert.ok(idx.ayahPage[ayahId(s, AYAH_COUNTS[s - 1])] >= idx.surahPage[s]);
 });
+
+test('text clean-ups applied (no stray RTL marks, 5:52 and 11:13 fixed)', () => {
+  assert.ok(!JSON.stringify(data).includes('\u200f'));
+  assert.ok(idx.ayahText(5, 52).includes('دَآئِرَةٌ') || normAr(idx.ayahText(5, 52)).includes('دايره'));
+  assert.ok(normAr(idx.ayahText(11, 13)).includes('افتريه'));
+});

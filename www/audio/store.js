@@ -1,7 +1,9 @@
 /* Offline audio: per-surah downloads kept in the Cache API (device storage, never uploaded). */
 import { AYAH_COUNTS } from '../core/meta.js';
 import { needsBasmala } from '../core/plan.js';
-import { ayahUrl } from './reciters.js';
+import { ayahUrl, BASE } from './reciters.js';
+
+const BASE_PATH = BASE;
 
 const CACHE = 'wird-audio-v1';
 
@@ -36,7 +38,9 @@ export async function resolve(url) {
 
 /** How many of a surah's files are stored. */
 export async function surahStatus(reciter, s) {
-  const urls = urlsForSurah(reciter, s);
+  // the shared basmala recording (001001) belongs to every surah, so it is not counted for surahs other than Al-Fatiha
+  const shared = ayahUrl(reciter, 1, 1);
+  const urls = urlsForSurah(reciter, s).filter(u => s === 1 || u !== shared);
   if (!supported()) return { have: 0, total: urls.length };
   const c = await open();
   const hits = await Promise.all(urls.map(u => c.match(u).then(Boolean, () => false)));
@@ -71,4 +75,13 @@ export async function removeSurah(reciter, s) {
   const c = await open();
   const keep = ayahUrl(reciter, 1, 1);   // the 1:1 recording doubles as the basmala for every surah, so it stays
   for (const u of urlsForSurah(reciter, s)) if (u !== keep) await c.delete(u);
+}
+
+/** Deletes cached files that belong to reciters that no longer exist (e.g. after a reciter is removed from the list). */
+export async function purgeOrphans(reciters) {
+  if (!supported()) return 0;
+  const c = await open(), keys = await c.keys(); let n = 0;
+  const known = reciters.map(r => BASE_PATH + r.folder + '/');
+  for (const k of keys) if (!known.some(p => k.url.startsWith(p))) { await c.delete(k); n++; }
+  return n;
 }

@@ -1,5 +1,6 @@
 /* Extra persisted data for the Mushaf / listening features, stored in S.mushaf. Pure functions. */
 import { isValidAyah } from './ranges.js';
+import { RECITERS, DEFAULT_RECITER } from '../audio/reciters.js';
 
 export const VIEW_MODES = ['auto', 'single', 'spread'];
 export const SIZES = ['fit', 'width', 'large'];
@@ -10,7 +11,7 @@ export const defaultMushaf = () => ({
   last: null,           // { page, s, a, ts }
   bookmarks: [],        // [{ s, a, ts }]
   prefs: { view: 'auto', size: 'fit', theme: 'app', nums: true, follow: true,
-           reciter: 'alafasy', speed: 1, repeatAyah: 1, repeatRange: 1, continueNext: false }
+           reciter: DEFAULT_RECITER, speed: 1, repeatAyah: 1, repeatRange: 1, continueNext: false }
 });
 
 const oneOf = (v, list, d) => list.includes(v) ? v : d;
@@ -23,7 +24,7 @@ export function cleanMushaf(m) {
   d.prefs = {
     view: oneOf(p.view, VIEW_MODES, 'auto'), size: oneOf(p.size, SIZES, 'fit'), theme: oneOf(p.theme, THEMES, 'app'),
     nums: p.nums !== false, follow: p.follow !== false,
-    reciter: typeof p.reciter === 'string' ? p.reciter.slice(0, 40) : 'alafasy',
+    reciter: RECITERS.some(x => x.id === p.reciter) ? p.reciter : DEFAULT_RECITER,   // removed/unknown reciters fall back to the default
     speed: num(p.speed, 0.5, 2, 1),
     repeatAyah: Math.round(num(p.repeatAyah, 0, 99, 1)),     // 0 = endless
     repeatRange: Math.round(num(p.repeatRange, 0, 99, 1)),

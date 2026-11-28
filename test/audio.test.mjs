@@ -1,13 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RECITERS, reciterById, ayahUrl } from '../www/audio/reciters.js';
+import { RECITERS, DEFAULT_RECITER, reciterById, ayahUrl } from '../www/audio/reciters.js';
 import { urlsForSurah } from '../www/audio/store.js';
 
 test('ayah URLs are zero-padded EveryAyah paths', () => {
-  const r = reciterById('alafasy');
-  assert.equal(ayahUrl(r, 1, 1), 'https://everyayah.com/data/Alafasy_128kbps/001001.mp3');
-  assert.equal(ayahUrl(r, 114, 6), 'https://everyayah.com/data/Alafasy_128kbps/114006.mp3');
-  assert.equal(ayahUrl(r, 2, 255), 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3');
+  const r = reciterById('muaiqly');
+  assert.equal(ayahUrl(r, 1, 1), 'https://everyayah.com/data/MaherAlMuaiqly128kbps/001001.mp3');
+  assert.equal(ayahUrl(r, 114, 6), 'https://everyayah.com/data/MaherAlMuaiqly128kbps/114006.mp3');
+  assert.equal(ayahUrl(r, 2, 255), 'https://everyayah.com/data/MaherAlMuaiqly128kbps/002255.mp3');
+});
+test('default reciter is Maher Al-Muaiqly and Alafasy is gone', () => {
+  assert.equal(DEFAULT_RECITER, 'muaiqly');
+  assert.equal(RECITERS[0].id, 'muaiqly');
+  assert.ok(!RECITERS.some(r => /alafasy|عفاسي/i.test(r.id + r.name + r.folder)));
+  assert.equal(reciterById('alafasy').id, 'muaiqly');
 });
 test('reciters: unique ids, folders, unknown id falls back to the first', () => {
   assert.equal(new Set(RECITERS.map(r => r.id)).size, RECITERS.length);

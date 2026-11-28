@@ -1,6 +1,6 @@
 /* Ayah-by-ayah audio player: plan (repeat logic) + <audio> element + offline cache + sleep timer + media session. */
 import { createPlan } from '../core/plan.js';
-import { ayahUrl, reciterById } from './reciters.js';
+import { ayahUrl, reciterById, DEFAULT_RECITER } from './reciters.js';
 import { resolve } from './store.js';
 
 export function createPlayer() {
@@ -11,7 +11,7 @@ export function createPlayer() {
 
   const L = {};                          // listeners
   const emit = (t, d) => (L[t] || []).forEach(f => { try { f(d); } catch (e) { console.error(e); } });
-  let plan = null, step = null, reciter = reciterById('alafasy'), speed = 1, playing = false;
+  let plan = null, step = null, reciter = reciterById(DEFAULT_RECITER), speed = 1, playing = false;
   let sleepTimer = null, sleepEnd = null, sleepAtSurahEnd = false, token = 0, retried = false;
 
   function mediaSession() {

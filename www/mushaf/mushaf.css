@@ -43,7 +43,8 @@ body.mz-on #view{display:none}
 .nonums .mw.mk{display:none}
 .ml.mh{justify-content:center;font-size:.58em;font-family:var(--font);font-weight:700}
 .ml.mh span{display:block;min-width:60%;text-align:center;padding:.1em .6em;border:1.5px solid var(--accent);border-radius:.5em;background:rgba(var(--accent-rgb),.09);color:var(--mzink)}
-.ml.mb{justify-content:center;font-family:QPBSML,var(--font);font-size:.9em}
+/* the basmala glyph string is stored in left-to-right order */
+.ml.mb{direction:ltr;unicode-bidi:isolate;justify-content:center;font-family:QPBSML,var(--font);font-size:.9em}
 
 .mz-player{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--mzbar);border-top:1px solid var(--mzedge)}
 .mz-play{width:50px;height:50px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;flex:none;box-shadow:0 4px 12px rgba(var(--accent-rgb),.35)}
