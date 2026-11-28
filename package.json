@@ -1,6 +1,6 @@
 {
   "name": "wird",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "وِرد - متابعة ختمات القرآن مع لوحة إحصائيات قابلة للتخصيص",
   "private": true,
   "dependencies": {
@@ -10,5 +10,10 @@
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^7.6.0"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "serve": "node scripts/serve.mjs",
+    "prep:data": "node scripts/prep-data.mjs"
   }
 }

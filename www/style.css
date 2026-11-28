@@ -248,3 +248,8 @@ label>input,label>select{margin-top:6px;color:var(--text);font-weight:500}
   max-width:420px;background:var(--text);color:var(--bg);padding:12px 16px;border-radius:14px;text-align:center;
   font-weight:600;font-size:.9rem;opacity:0;transform:translateY(10px);pointer-events:none;transition:.25s}
 #toast.show{opacity:1;transform:none}
+
+/* home: continue card */
+.cont{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cont>div{display:grid;gap:2px}
+.cont .btn{flex:none}

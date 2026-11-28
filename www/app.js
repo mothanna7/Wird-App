@@ -37,13 +37,17 @@ const defaultWidgets = () => [
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const DAYS_L = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const DAYS_S = ['أحد','اثنين','ثلاثاء','أربعاء','خميس','جمعة','سبت'];
-const TAB_TITLES = { home: 'لوحتي', log: 'تسجيل قراءة', index: 'فهرس السور', history: 'سجل القراءة', settings: 'الإعدادات' };
+const TAB_TITLES = { home: 'لوحتي', mushaf: 'المصحف', log: 'تسجيل قراءة', index: 'فهرس السور', history: 'سجل القراءة', settings: 'الإعدادات' };
+
+/* ملحقات المصحف/الاستماع: تُستبدل بدوال حقيقية عند تحميل mushaf/main.js */
+const ext = { clean: m => m || null, merge: (a, b) => a || b || null };
 
 /* ============ الحالة ============ */
 const defaults = () => ({
   v: 1,
   entries: [],
   khatmas: { read: 1, hifz: 1, review: 1, tadabbur: 1 },
+  mushaf: ext.clean(null),
   settings: { accent: 'emerald', mode: 'auto', indic: false, name: '', goal: 0,
               filterType: 'read', filterReader: 'all', widgets: defaultWidgets() }
 });
@@ -58,6 +62,7 @@ function migrate(o) {
     v: 1,
     entries: Array.isArray(o && o.entries) ? o.entries : [],
     khatmas: Object.assign({}, d.khatmas, (o && o.khatmas) || {}),
+    mushaf: ext.clean(o && o.mushaf),
     settings: s
   };
 }
@@ -427,7 +432,9 @@ function viewHome() {
     ? `<div class="hello"><b>مرحبًا بك في وِرد</b><span class="muted">سجّل ما قرأته اليوم لتبدأ لوحتك بالامتلاء.</span><div style="margin-top:12px"><button class="btn primary" data-act="tab" data-t="log">تسجيل أول قراءة</button></div></div>`
     : '';
   const ws = F().widgets.filter(w => w.on);
-  return hello + filterBar() +
+  const last = S.mushaf && S.mushaf.last;
+  const cont = last ? `<div class="card cont"><div><b>تابع من حيث توقفت</b><span class="muted small">صفحة ${last.page}${last.s ? ' • سورة ' + SURAHS[last.s - 1][0] : ''}</span></div><button class="btn primary" data-act="tab" data-t="mushaf">متابعة</button></div>` : '';
+  return hello + cont + filterBar() +
     (ws.length ? `<div class="grid">${ws.map(w => WIDGET_RENDER[w.id](w)).join('')}</div>` : `<div class="card empty">كل الودجات مخفية. افتح التخصيص لإظهارها.</div>`) +
     `<div style="height:12px"></div><button class="btn wide" data-act="customize">تخصيص اللوحة</button>`;
 }
@@ -471,7 +478,7 @@ function initLogForm() {
   el.reader.value = e ? e.reader : (pre.reader || F().name || '');
   el.surah.value = e ? e.surah : (pre.surah || 1);
   el.from.value = e ? e.from : (pre.from || '');
-  el.to.value = e ? e.to : '';
+  el.to.value = e ? e.to : (pre.to || '');
   el.note.value = e ? (e.note || '') : '';
   updateHint();
 }
@@ -596,6 +603,10 @@ function seg(items, cur, attrs) {
 function viewSettings() {
   const s = F();
   return `
+  <div class="card"><h2>القراءة</h2>
+    <button class="btn wide" data-act="tab" data-t="history">سجل القراءة</button>
+    <p class="muted small" style="margin:10px 0 0">إعدادات المصحف والاستماع (العرض، حجم الخط، القارئ، المؤقت) داخل شاشة «المصحف».</p>
+  </div>
   <div class="card"><h2>المظهر</h2>
     <div class="set-row" style="display:block"><span>الوضع</span><div style="margin-top:8px">${seg([['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']], s.mode, 'data-act="mode"')}</div></div>
     <div class="set-row" style="display:block"><span>اللون</span><div class="swatches" style="margin-top:10px">${ACCENTS.map(a => `<button class="sw ${s.accent === a.id ? 'on' : ''}" style="background:${a.c}" data-act="accent" data-v="${a.id}" aria-label="${a.name}"></button>`).join('')}</div></div>
@@ -614,11 +625,16 @@ function viewSettings() {
     <div class="btns"><button class="btn" data-act="export">تصدير (نسخ)</button><button class="btn" data-act="import">استيراد</button></div>
     <div style="margin-top:10px"><button class="btn danger wide" data-act="clearAll">حذف كل البيانات</button></div>
   </div>
-  <p class="empty small">وِرد • الإصدار 1.1 • ${nf(S.entries.length)} تسجيل</p>`;
+  <div class="card"><h2>المصادر والتنبيه</h2>
+    <p class="muted small" style="margin:0">نص المصحف وتخطيط الصفحات وخطوطها من مجمع الملك فهد لطباعة المصحف الشريف (رواية حفص عن عاصم). التلاوات من موقع EveryAyah وتُبث عبر الإنترنت أو تُحفظ على جهازك فقط. التفاصيل الكاملة في ملف NOTICE.md.</p>
+  </div>
+  <p class="empty small">وِرد • الإصدار 1.2 • ${nf(S.entries.length)} تسجيل</p>`;
 }
 
 /* ============ النوافذ ============ */
-function openSheet(html) {
+let sheetName = null;
+function openSheet(html, name) {
+  sheetName = name || null;
   $('#sheetBody').innerHTML = html;
   $('#sheet').classList.remove('hidden');
   document.body.classList.add('noscroll');
@@ -627,7 +643,7 @@ function openSheet(html) {
 function closeSheet(val) {
   $('#sheet').classList.add('hidden');
   document.body.classList.remove('noscroll');
-  sheetMode = null;
+  sheetMode = null; sheetName = null;
   if (sheetResolve) { const r = sheetResolve; sheetResolve = null; r(val); }
 }
 function ask(title, msg, okLabel = 'تأكيد', danger = false, cancelLabel = 'إلغاء') {
@@ -685,12 +701,15 @@ function sanitizeFilter() {
 function render() {
   sanitizeFilter();
   applyTheme();
-  const views = { home: viewHome, log: viewLog, index: viewIndex, history: viewHistory, settings: viewSettings };
+  const views = { home: viewHome, log: viewLog, index: viewIndex, history: viewHistory, settings: viewSettings, mushaf: () => '' };
   $('#view').innerHTML = views[tab]();
+  document.body.classList.toggle('mz-on', tab === 'mushaf');
+  if (window.Wird && window.Wird.mushaf) { if (tab === 'mushaf') window.Wird.mushaf.show(); else window.Wird.mushaf.hide(); }
   $('#title').textContent = tab === 'log' && editId ? 'تعديل التسجيل' : TAB_TITLES[tab];
   $('#subtitle').textContent = tab === 'home' ? [F().name ? `السلام عليكم ${F().name}` : 'السلام عليكم', hijri()].filter(Boolean).join(' • ') : hijri();
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === (tab === 'history' ? 'settings' : tab)));
   if (tab === 'log') initLogForm();
+  if (window.Wird && window.Wird.mushaf) window.Wird.mushaf.applyTheme();
   if (S.settings.indic) indicize($('#app'));
 }
 function go(t) { tab = t; if (t !== 'log') editId = null; render(); window.scrollTo(0, 0); }
@@ -718,6 +737,7 @@ function doImport(mode) {
     const ids = new Set(S.entries.map(e => e.id));
     es.forEach(e => { if (!ids.has(e.id)) S.entries.push(e); });
     Object.keys(S.khatmas).forEach(k => { S.khatmas[k] = Math.max(S.khatmas[k], +(o.khatmas && o.khatmas[k]) || 1); });
+    S.mushaf = ext.merge(S.mushaf, o.mushaf);
   }
   save(); closeSheet(); toast(`تم استيراد ${es.length} تسجيل`); render();
 }
@@ -792,7 +812,7 @@ const H = {
     openSheet(`<h3 class="sh-title">نسخة احتياطية</h3><p class="sh-msg">انسخ النص واحفظه في مكان آمن (ملاحظات، بريد…). يمكنك لصقه لاحقًا في «استيراد».</p>
       <textarea id="expText" readonly></textarea>
       <div class="sh-actions" style="margin-top:12px"><button class="btn primary" data-act="copyExp">نسخ النص</button><button class="btn ghost" data-act="closeSheet">إغلاق</button></div>`);
-    $('#expText').value = JSON.stringify({ app: 'wird', exported: new Date().toISOString(), entries: S.entries, khatmas: S.khatmas }, null, 1);
+    $('#expText').value = JSON.stringify({ app: 'wird', exported: new Date().toISOString(), entries: S.entries, khatmas: S.khatmas, mushaf: S.mushaf }, null, 1);
   },
   async copyExp() { toast(await copyText($('#expText').value) ? 'تم النسخ ✓' : 'حدّد النص وانسخه يدويًا'); },
   import: () => openSheet(`<h3 class="sh-title">استيراد نسخة احتياطية</h3><p class="sh-msg">الصق النص الذي نسخته سابقًا.</p>
@@ -842,6 +862,17 @@ document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id =
 if (window.matchMedia) {
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (F().mode === 'auto') render(); }); } catch (e) {}
 }
+
+/* واجهة للوحدات الجديدة (المصحف والاستماع) */
+window.Wird = {
+  ext, state: () => S, save, openSheet, closeSheet, toast, ask, go,
+  refresh: render,
+  setLogPrefill: p => { logPrefill = p; },
+  indicize: el => { if (S.settings.indic && el) indicize(el); },
+  sheetIs: n => sheetName === n && !$('#sheet').classList.contains('hidden')
+};
+function navH() { const n = $('#nav'); if (n) document.documentElement.style.setProperty('--nav-h', n.offsetHeight + 'px'); }
+navH(); window.addEventListener('resize', navH);
 
 render();
 })();
