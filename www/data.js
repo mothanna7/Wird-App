@@ -26,6 +26,24 @@ const SURAHS = [
 ];
 const TOTAL_AYAHS = SURAHS.reduce((s, x) => s + x[1], 0); // يجب أن يساوي 6236
 
+/* بداية كل جزء من الأجزاء الثلاثين: [رقم السورة، رقم الآية] */
+const JUZ_START = [
+  [1,1],[2,142],[2,253],[3,93],[4,24],[4,148],[5,82],[6,111],[7,88],[8,41],
+  [9,93],[11,6],[12,53],[15,1],[17,1],[18,75],[21,1],[23,1],[25,21],[27,56],
+  [29,46],[33,31],[36,28],[39,32],[41,47],[46,1],[51,31],[58,1],[67,1],[78,1]
+];
+/* لكل جزء: n = رقمه، segs = مقاطع [سورة، من، إلى]، total = عدد آياته */
+const JUZ = JUZ_START.map((st, i) => {
+  const last = i === JUZ_START.length - 1, nx = last ? null : JUZ_START[i + 1];
+  const endS = last ? 114 : nx[0], segs = [];
+  for (let s = st[0]; s <= endS; s++) {
+    const from = s === st[0] ? st[1] : 1;
+    const to = (!last && s === nx[0]) ? nx[1] - 1 : SURAHS[s - 1][1];
+    if (to >= from) segs.push([s, from, to]);
+  }
+  return { n: i + 1, segs, total: segs.reduce((a, g) => a + g[2] - g[1] + 1, 0) };
+});
+
 const KHATMA_TYPES = [
   { id: "read",     name: "ختمة قراءة",        short: "قراءة" },
   { id: "hifz",     name: "ختمة حفظ",          short: "حفظ" },
@@ -33,4 +51,4 @@ const KHATMA_TYPES = [
   { id: "tadabbur", name: "ختمة تدبر / تفسير", short: "تدبر" }
 ];
 
-if (typeof module !== "undefined") module.exports = { SURAHS, TOTAL_AYAHS, KHATMA_TYPES };
+if (typeof module !== "undefined") module.exports = { SURAHS, TOTAL_AYAHS, JUZ, KHATMA_TYPES };

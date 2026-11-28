@@ -108,6 +108,7 @@ label>input,label>select{margin-top:6px;color:var(--text);font-weight:500}
 .bar{width:100%;background:var(--track);border-radius:99px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:99px;min-width:0;transition:width .6s}
 .bigpct{font-size:2.6rem;font-weight:800;line-height:1.1;margin-bottom:8px}
+.bigpct small{font-size:1rem;font-weight:600;color:var(--muted);margin-inline-start:4px}
 .strip{position:relative;height:8px;border-radius:99px;background:var(--track);margin-top:10px;overflow:hidden}
 .strip i{position:absolute;top:0;bottom:0;background:var(--accent);min-width:3px;border-radius:2px}
 
@@ -155,6 +156,23 @@ label>input,label>select{margin-top:6px;color:var(--text);font-weight:500}
 .mcell{aspect-ratio:1;border-radius:7px;background:var(--track);font-size:.62rem;font-weight:700;
   color:var(--muted);display:grid;place-items:center;border:2px solid transparent}
 .mcell.sel{border-color:var(--text)}
+
+/* juz grid */
+.jsum{margin-bottom:12px}
+.jsum .bar{margin-top:6px}
+.jgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:14px}
+.jcell{aspect-ratio:1;border-radius:12px;background:var(--track);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:1px;border:2px solid transparent;color:var(--text);
+  position:relative;overflow:hidden}
+.jcell b{font-size:1rem;font-weight:800;line-height:1.1}
+.jcell small{font-size:.6rem;color:var(--muted);font-weight:700;line-height:1}
+.jcell.part{background:linear-gradient(to top,rgba(var(--accent-rgb),.55) var(--f),var(--track) var(--f))}
+.jcell.done{background:var(--accent);color:#fff}
+.jcell.done small{color:rgba(255,255,255,.9)}
+.jcell.sel{border-color:var(--text)}
+.w-1 .jgrid{grid-template-columns:repeat(5,1fr);gap:4px}
+.w-1 .jcell b{font-size:.85rem}
+.w-1 .jcell small{display:none}
 
 /* surahs in progress */
 .prow{margin-bottom:12px}

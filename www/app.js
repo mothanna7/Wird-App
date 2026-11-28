@@ -14,6 +14,7 @@ const ACCENTS = [
 ];
 const WIDGET_DEFS = {
   ring:   { name: 'نسبة الختمة',        styles: { ring: 'دائرة', semi: 'نصف دائرة', bar: 'شريط' } },
+  juz:    { name: 'التقدم بالأجزاء',    styles: { grid: 'شبكة', list: 'قائمة' } },
   surah:  { name: 'نسبة سورة',          styles: { ring: 'دائرة', semi: 'نصف دائرة', bar: 'شريط' }, pickSurah: true },
   stats:  { name: 'إحصائيات سريعة' },
   daily:  { name: 'القراءة اليومية',    styles: { bars: 'أعمدة', line: 'خط', area: 'مساحة' }, ranges: [7, 14, 30], rangeUnit: 'يوم' },
@@ -24,6 +25,7 @@ const WIDGET_DEFS = {
 };
 const defaultWidgets = () => [
   { id: 'ring',   on: true, size: 2, style: 'ring' },
+  { id: 'juz',    on: true, size: 2, style: 'grid' },
   { id: 'stats',  on: true, size: 2 },
   { id: 'surah',  on: true, size: 2, style: 'ring', surah: 'auto' },
   { id: 'daily',  on: true, size: 2, style: 'bars', range: 7 },
@@ -67,7 +69,7 @@ let S = load();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const F = () => S.settings;
 
-let tab = 'home', mapSel = null, idxQuery = '', editId = null, logPrefill = null;
+let tab = 'home', mapSel = null, juzSel = null, idxQuery = '', editId = null, logPrefill = null;
 let hist = { type: 'all', reader: 'all', limit: 60 };
 let sheetMode = null, sheetResolve = null, P = null;
 
@@ -90,6 +92,7 @@ const fmtPct = x => {
   const f = Math.floor(x * 10) / 10;
   return f % 1 === 0 ? String(f) : f.toFixed(1);
 };
+const fmt1 = v => { const f = Math.floor(v * 10 + 1e-9) / 10; return f % 1 === 0 ? String(f) : f.toFixed(1); };
 function relDate(s) {
   const t = today();
   if (s === t) return 'اليوم';
@@ -141,6 +144,18 @@ function ranges(arr) {
   }
   if (s) r.push([s, arr.length - 1]);
   return r;
+}
+/* تقدم كل جزء: نسبة ما قُرئ من آياته (كل جزء = 1/30 من الختمة) */
+function juzStats(cov) {
+  return JUZ.map(j => {
+    let got = 0;
+    j.segs.forEach(([s, a, b]) => { const arr = cov[s - 1]; for (let i = a; i <= b; i++) got += arr[i]; });
+    return { n: j.n, got, total: j.total, f: got / j.total };
+  });
+}
+function firstUnread(cov, j) {
+  for (const [s, a, b] of j.segs) for (let i = a; i <= b; i++) if (!cov[s - 1][i]) return { surah: s, from: i };
+  return { surah: j.segs[0][0], from: j.segs[0][1] };
 }
 const byReader = (e, reader) => reader === 'all' || e.reader === reader;
 const filtered = () => S.entries.filter(e => e.type === F().filterType && byReader(e, F().filterReader));
@@ -225,6 +240,39 @@ function wRing(w) {
   const bar = w.style === 'bar';
   return card(w, `${typeName(F().filterType)}`, `<span class="pill">رقم ${k}</span>`,
     `<div class="hero ${col ? 'col' : ''} ${bar ? 'bar-style' : ''}"><div class="hero-vis">${visual(w.style, P.pct, col)}</div><div class="hero-info">${info}</div></div>`);
+}
+function juzInfoHTML(js) {
+  if (!juzSel) return `<span>اضغط على جزء لعرض تفاصيله</span>`;
+  const x = js[juzSel - 1];
+  return `<span><b>الجزء ${x.n}</b> — ${fmtPct(x.f * 100)}% (${nf(x.got)}/${nf(x.total)} آية)</span><button class="btn sm" data-act="juzlog" data-n="${x.n}">سجّل</button>`;
+}
+function wJuz(w) {
+  const js = juzStats(P.cov);
+  const sum = js.reduce((a, x) => a + x.f, 0);
+  const done = js.filter(x => x.got === x.total).length;
+  const started = js.filter(x => x.got > 0 && x.got < x.total).length;
+  const left = 30 - sum;
+  const head = `<div class="jsum"><div class="bigpct">${fmt1(sum)}<small>من 30 جزءًا</small></div>${barHTML(sum / 30 * 100, 12)}</div>
+    <div class="tiles"><div class="tile"><b>${done}</b><span>أجزاء مكتملة</span></div>
+      <div class="tile"><b>${fmt1(left)}</b><span>أجزاء متبقية</span></div>
+      <div class="tile"><b>${started}</b><span>قيد القراءة</span></div></div>`;
+  let body;
+  if (w.style === 'list') {
+    const rows = js.filter(x => x.got > 0 && x.got < x.total);
+    body = head + `<div style="margin-top:14px">` + (rows.length
+      ? rows.map(x => `<div class="prow"><div class="l"><b>الجزء ${x.n}</b><span>${nf(x.got)}/${nf(x.total)} • ${fmtPct(x.f * 100)}%</span></div>${barHTML(x.f * 100, 9)}</div>`).join('')
+      : `<div class="empty" style="padding:8px">لا توجد أجزاء قيد القراءة حاليًا</div>`) + `</div>`;
+  } else {
+    const cells = js.map(x => {
+      const cls = x.got === x.total ? 'done' : (x.got > 0 ? 'part' : '');
+      const f = Math.round(x.f * 100);
+      return `<button class="jcell ${cls} ${juzSel === x.n ? 'sel' : ''}" style="--f:${f}%" data-act="juzsel" data-n="${x.n}" aria-label="الجزء ${x.n}">
+        <b>${x.n}</b><small>${x.got === x.total ? '✓' : (x.got > 0 ? Math.floor(x.f * 100) + '%' : '')}</small></button>`;
+    }).join('');
+    body = head + `<div class="jgrid">${cells}</div><div class="info" id="juzinfo">${juzInfoHTML(js)}</div>`;
+  }
+  const note = `<div class="small muted" style="margin-top:8px">كل جزء يساوي 1/30 من الختمة بغضّ النظر عن عدد آياته • بحساب الآيات: ${fmtPct(P.pct)}%</div>`;
+  return card(w, 'التقدم بالأجزاء', `<span class="pill">${done}/30 مكتمل</span>`, body + note);
 }
 function surahIndexFor(w) {
   if (w.surah && w.surah !== 'auto') return +w.surah;
@@ -362,7 +410,7 @@ function wRecent(w) {
     : `<div class="empty">لا توجد تسجيلات بعد</div>`;
   return card(w, 'آخر التسجيلات', '', body);
 }
-const WIDGET_RENDER = { ring: wRing, surah: wSurah, stats: wStats, daily: wDaily, surahs: wSurahs, map: wMap, heat: wHeat, recent: wRecent };
+const WIDGET_RENDER = { ring: wRing, juz: wJuz, surah: wSurah, stats: wStats, daily: wDaily, surahs: wSurahs, map: wMap, heat: wHeat, recent: wRecent };
 
 /* ============ الشاشات ============ */
 function filterBar(showNew = true) {
@@ -566,7 +614,7 @@ function viewSettings() {
     <div class="btns"><button class="btn" data-act="export">تصدير (نسخ)</button><button class="btn" data-act="import">استيراد</button></div>
     <div style="margin-top:10px"><button class="btn danger wide" data-act="clearAll">حذف كل البيانات</button></div>
   </div>
-  <p class="empty small">وِرد • الإصدار 1.0 • ${nf(S.entries.length)} تسجيل</p>`;
+  <p class="empty small">وِرد • الإصدار 1.1 • ${nf(S.entries.length)} تسجيل</p>`;
 }
 
 /* ============ النوافذ ============ */
@@ -709,6 +757,16 @@ const H = {
     mapSel = +t.dataset.s;
     document.querySelectorAll('.mcell').forEach(c => c.classList.toggle('sel', +c.dataset.s === mapSel));
     const i = $('#mapinfo'); i.innerHTML = mapInfoHTML(); if (S.settings.indic) indicize(i);
+  },
+  juzsel: t => {
+    juzSel = +t.dataset.n;
+    document.querySelectorAll('.jcell').forEach(c => c.classList.toggle('sel', +c.dataset.n === juzSel));
+    const i = $('#juzinfo'); i.innerHTML = juzInfoHTML(juzStats(P.cov)); if (S.settings.indic) indicize(i);
+  },
+  juzlog: t => {
+    const p = firstUnread(P.cov, JUZ[+t.dataset.n - 1]);
+    logPrefill = { surah: p.surah, from: p.from, type: F().filterType };
+    go('log');
   },
   heatsel: t => {
     const i = $('#heatinfo'); i.innerHTML = `<span><b>${relDate(t.dataset.date)}</b> — ${t.dataset.v} آية</span>`;
