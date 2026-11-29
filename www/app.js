@@ -21,7 +21,8 @@ const WIDGET_DEFS = {
   surahs: { name: 'السور قيد القراءة',  styles: { bars: 'أشرطة', rings: 'دوائر' } },
   map:    { name: 'خريطة السور' },
   heat:   { name: 'التقويم الحراري',    ranges: [12, 26, 52], rangeUnit: 'أسبوع' },
-  recent: { name: 'آخر التسجيلات' }
+  recent: { name: 'آخر التسجيلات' },
+  acc:    { name: 'دقة تلاوة اليوم' }
 };
 const defaultWidgets = () => [
   { id: 'ring',   on: true, size: 2, style: 'ring' },
@@ -32,12 +33,13 @@ const defaultWidgets = () => [
   { id: 'surahs', on: true, size: 2, style: 'bars' },
   { id: 'map',    on: true, size: 2 },
   { id: 'heat',   on: true, size: 2, range: 26 },
-  { id: 'recent', on: true, size: 2 }
+  { id: 'recent', on: true, size: 2 },
+  { id: 'acc',    on: true, size: 2 }
 ];
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const DAYS_L = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const DAYS_S = ['أحد','اثنين','ثلاثاء','أربعاء','خميس','جمعة','سبت'];
-const TAB_TITLES = { home: 'لوحتي', mushaf: 'المصحف', log: 'تسجيل قراءة', index: 'فهرس السور', history: 'سجل القراءة', settings: 'الإعدادات' };
+const TAB_TITLES = { home: 'لوحتي', mushaf: 'المصحف', recite: 'التسميع', log: 'تسجيل قراءة', index: 'فهرس السور', history: 'سجل القراءة', settings: 'الإعدادات' };
 
 /* ملحقات المصحف/الاستماع: تُستبدل بدوال حقيقية عند تحميل mushaf/main.js */
 const ext = { clean: m => m || null, merge: (a, b) => a || b || null };
@@ -415,7 +417,14 @@ function wRecent(w) {
     : `<div class="empty">لا توجد تسجيلات بعد</div>`;
   return card(w, 'آخر التسجيلات', '', body);
 }
-const WIDGET_RENDER = { ring: wRing, juz: wJuz, surah: wSurah, stats: wStats, daily: wDaily, surahs: wSurahs, map: wMap, heat: wHeat, recent: wRecent };
+function wAcc(w) {
+  const a = window.Wird && window.Wird.accuracyToday ? window.Wird.accuracyToday() : null;
+  if (!a) return card(w, 'دقة تلاوة اليوم', '', `<div class="empty small" style="padding:6px">لا تلاوة مسجّلة اليوم.<div style="margin-top:10px"><button class="btn sm" data-act="tab" data-t="recite">ابدأ التسميع</button></div></div>`);
+  const flags = a.wrong + a.omitted;
+  return card(w, 'دقة تلاوة اليوم', `<span class="pill">${nf(a.sessions)} جلسة</span>`,
+    `<div class="accw">${ringSVG(a.pct, 96, 10, a.pct + '٪')}<div class="tiles"><div class="tile"><b>${nf(a.words)}</b><span>كلمة</span></div><div class="tile"><b>${nf(flags)}</b><span>ملاحظة (خاطئة/ناقصة)</span></div></div></div>`);
+}
+const WIDGET_RENDER = { ring: wRing, juz: wJuz, surah: wSurah, stats: wStats, daily: wDaily, surahs: wSurahs, map: wMap, heat: wHeat, recent: wRecent, acc: wAcc };
 
 /* ============ الشاشات ============ */
 function filterBar(showNew = true) {
@@ -434,7 +443,8 @@ function viewHome() {
   const ws = F().widgets.filter(w => w.on);
   const last = S.mushaf && S.mushaf.last;
   const cont = last ? `<div class="card cont"><div><b>تابع من حيث توقفت</b><span class="muted small">صفحة ${last.page}${last.s ? ' • سورة ' + SURAHS[last.s - 1][0] : ''}</span></div><button class="btn primary" data-act="tab" data-t="mushaf">متابعة</button></div>` : '';
-  return hello + cont + filterBar() +
+  const logBtn = S.entries.length ? `<button class="btn primary wide" data-act="tab" data-t="log" style="margin-bottom:12px">+ تسجيل قراءة</button>` : '';
+  return hello + cont + logBtn + filterBar() +
     (ws.length ? `<div class="grid">${ws.map(w => WIDGET_RENDER[w.id](w)).join('')}</div>` : `<div class="card empty">كل الودجات مخفية. افتح التخصيص لإظهارها.</div>`) +
     `<div style="height:12px"></div><button class="btn wide" data-act="customize">تخصيص اللوحة</button>`;
 }
@@ -553,7 +563,7 @@ async function submitLog(another) {
 function viewIndex() {
   P = progress();
   const done = P.per.filter((c, i) => c === SURAHS[i][1]).length;
-  return `${filterBar(false)}
+  return `<button class="btn primary wide" data-act="tab" data-t="log" style="margin-bottom:12px">+ تسجيل قراءة</button>${filterBar(false)}
     <div class="card" style="padding:10px 12px"><input type="text" data-inp="idxq" placeholder="ابحث باسم السورة أو رقمها" value="${esc(idxQuery)}"></div>
     <div class="small muted" style="margin:0 4px 8px">${typeName(F().filterType)} • ${done} من 114 سورة مكتملة • اضغط على سورة لتسجيل قراءتها</div>
     <div id="idxList">${idxListHTML()}</div>`;
@@ -628,7 +638,7 @@ function viewSettings() {
   <div class="card"><h2>المصادر والتنبيه</h2>
     <p class="muted small" style="margin:0">نص المصحف وتخطيط الصفحات وخطوطها من مجمع الملك فهد لطباعة المصحف الشريف (رواية حفص عن عاصم). التلاوات من موقع EveryAyah وتُبث عبر الإنترنت أو تُحفظ على جهازك فقط. التفاصيل الكاملة في ملف NOTICE.md.</p>
   </div>
-  <p class="empty small">وِرد • الإصدار 1.2 • ${nf(S.entries.length)} تسجيل</p>`;
+  <p class="empty small">وِرد • الإصدار 1.3 • ${nf(S.entries.length)} تسجيل</p>`;
 }
 
 /* ============ النوافذ ============ */
@@ -701,13 +711,14 @@ function sanitizeFilter() {
 function render() {
   sanitizeFilter();
   applyTheme();
-  const views = { home: viewHome, log: viewLog, index: viewIndex, history: viewHistory, settings: viewSettings, mushaf: () => '' };
+  const views = { home: viewHome, log: viewLog, index: viewIndex, history: viewHistory, settings: viewSettings, mushaf: () => '', recite: () => '' };
   $('#view').innerHTML = views[tab]();
-  document.body.classList.toggle('mz-on', tab === 'mushaf');
-  if (window.Wird && window.Wird.mushaf) { if (tab === 'mushaf') window.Wird.mushaf.show(); else window.Wird.mushaf.hide(); }
+  const mz = tab === 'mushaf' || tab === 'recite';
+  document.body.classList.toggle('mz-on', mz);
+  if (window.Wird && window.Wird.mushaf) { if (mz) window.Wird.mushaf.show(tab === 'recite' ? 'recite' : 'read'); else window.Wird.mushaf.hide(); }
   $('#title').textContent = tab === 'log' && editId ? 'تعديل التسجيل' : TAB_TITLES[tab];
   $('#subtitle').textContent = tab === 'home' ? [F().name ? `السلام عليكم ${F().name}` : 'السلام عليكم', hijri()].filter(Boolean).join(' • ') : hijri();
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === (tab === 'history' ? 'settings' : tab)));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === (tab === 'history' ? 'settings' : tab === 'log' ? 'index' : tab)));
   if (tab === 'log') initLogForm();
   if (window.Wird && window.Wird.mushaf) window.Wird.mushaf.applyTheme();
   if (S.settings.indic) indicize($('#app'));
@@ -868,6 +879,22 @@ window.Wird = {
   ext, state: () => S, save, openSheet, closeSheet, toast, ask, go,
   refresh: render,
   setLogPrefill: p => { logPrefill = p; },
+  khatmaTypes: () => KHATMA_TYPES,
+  accuracyToday: () => window.Wird.accuracy && S.mushaf ? window.Wird.accuracy(S.mushaf.sessions || [], today()) : null,
+  accuracy: null,
+  /** Adds tracker entries from a recitation session; returns the number of NEW ayahs. */
+  addEntries(list) {
+    let fresh = 0;
+    for (const x of list) {
+      const e = cleanEntry({ id: uid(), date: today(), khatma: S.khatmas[x.type], ts: Date.now(), ...x });
+      if (!e) continue;
+      const seen = new Uint8Array(SURAHS[e.surah - 1][1] + 1);
+      S.entries.forEach(o => { if (o.type === e.type && o.khatma === e.khatma && o.surah === e.surah) for (let i = o.from; i <= o.to; i++) seen[i] = 1; });
+      for (let i = e.from; i <= e.to; i++) if (!seen[i]) fresh++;
+      S.entries.push(e); F().name = e.reader;
+    }
+    save(); return fresh;
+  },
   indicize: el => { if (S.settings.indic && el) indicize(el); },
   sheetIs: n => sheetName === n && !$('#sheet').classList.contains('hidden')
 };

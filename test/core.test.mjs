@@ -90,3 +90,27 @@ test('mushaf ext: clean, merge, bookmarks', () => {
   let b = toggleBookmark([], 2, 255, 1); assert.equal(b.length, 1);
   b = toggleBookmark(b, 2, 255, 2); assert.equal(b.length, 0);
 });
+
+import { cleanSession, mergeSessions } from '../www/core/ext.js';
+import { accuracyOn } from '../www/core/accuracy.js';
+const S1 = { ts: 3, date: '2026-11-29', mode: 'recite', s: 112, from: 1, to: 4, score: 87, total: 15, read: 13, wrong: 1, omitted: 1, added: 0 };
+test('sessions: validation, merge by ts, cap', () => {
+  assert.deepEqual(cleanSession(S1), S1);
+  assert.equal(cleanSession({ ...S1, s: 999 }), null);
+  assert.equal(cleanSession({ ...S1, date: 'x' }), null);
+  assert.equal(cleanSession({ ...S1, read: 99 }), null);
+  assert.equal(cleanSession({ ...S1, mode: 'zzz' }).mode, 'recite');
+  const m = mergeSessions([S1], [S1, { ...S1, ts: 9 }, null]);
+  assert.deepEqual(m.map(x => x.ts), [9, 3]);
+  assert.equal(cleanMushaf({ sessions: [S1, { bad: 1 }] }).sessions.length, 1);
+  assert.equal(mergeMushaf({ sessions: [S1] }, { sessions: [{ ...S1, ts: 4 }] }).sessions.length, 2);
+  assert.equal(cleanMushaf({ prefs: { recHide: 'zz', recTier: 'full', recTest: true } }).prefs.recHide, 'all');
+  assert.equal(cleanMushaf({ prefs: { recTier: 'full' } }).prefs.recTier, 'full');
+});
+test('accuracy: word-weighted average of the day, null with no session', () => {
+  assert.equal(accuracyOn([], '2026-11-29'), null);
+  assert.equal(accuracyOn([S1], '2026-11-30'), null);
+  const a = accuracyOn([S1, { ...S1, ts: 4, total: 5, read: 5, wrong: 0, omitted: 0, score: 100 }, { ...S1, ts: 5, date: '2026-11-28' }], '2026-11-29');
+  assert.equal(a.sessions, 2); assert.equal(a.words, 20); assert.equal(a.pct, Math.round(100 * 18 / 20));
+  assert.equal(accuracyOn([{ ...S1, added: 5 }], '2026-11-29').pct, Math.round(100 * 13 / 20));
+});

@@ -18,6 +18,7 @@ export function buildIndex(data) {
   const ayahLastPage = new Uint16Array(TOTAL_AYAHS + 2);      // last page on which it has words
   const first = new Array(PAGES + 1), last = new Array(PAGES + 1);
   const headerPage = new Array(115).fill(0);
+  const wcnt = new Uint16Array(TOTAL_AYAHS + 2);                // layout word count per ayah (markers excluded)
   pages.forEach((lines, i) => {
     const p = i + 1;
     for (const l of lines) {
@@ -27,6 +28,7 @@ export function buildIndex(data) {
         const id = ayahId(it[0], it[1]);
         if (!ayahPage[id]) ayahPage[id] = p;
         ayahLastPage[id] = p;
+        if (it[2] > wcnt[id]) wcnt[id] = it[2];
         if (!first[p]) first[p] = { s: it[0], a: it[1] };
         last[p] = { s: it[0], a: it[1] };
       }
@@ -47,6 +49,7 @@ export function buildIndex(data) {
   return {
     ayahText: (s, a) => rawTexts()[ayahId(s, a)],
     pages, headerPage, ayahPage, ayahLastPage, surahPage, juzPage,
+    layoutWordCount: (s, a) => wcnt[ayahId(s, a)],
     pageOf: (s, a) => ayahPage[ayahId(s, a)],
     firstAyah: p => first[p], lastAyah: p => last[p],
     juzOfPage(p) { let j = 1; for (let k = 1; k <= 30; k++) if (juzPage[k] <= p) j = k; return j; },

@@ -2,3 +2,5 @@ node_modules/
 android/
 .gradle/
 *.apk
+tools/recog/node_modules/
+tools/recog/.cache/

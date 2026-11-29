@@ -32,6 +32,9 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Add microphone permission to the manifest
+        run: node scripts/patch-android.mjs
+
       - name: Generate app icons
         run: npx capacitor-assets generate --android --iconBackgroundColor '#0f8a63' --iconBackgroundColorDark '#0d1311' || echo "icon generation skipped"
 

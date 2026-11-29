@@ -11,12 +11,18 @@ Wird's own code is the owner's. Third-party data used by the Mushaf and listenin
 | Text check | `scripts/check-text.mjs` | Tanzil Uthmani text (via tilawa `ref-v2.json`) | The Mushaf text was compared with Tanzil ayah by ayah after removing diacritics: **6,236 of 6,236 identical** (after three text-only clean-ups in `scripts/prep-data.mjs`). This verifies the letters, not the exact glyph shapes drawn by the fonts. | Done |
 | Qur'an text (planned for Phase 2) | tilawa `ref-v2.json` | Tanzil Project (tanzil.net), CC BY 3.0: verbatim copies only, keep the notice and credit Tanzil | OK with attribution | Not shipped yet |
 
-## Planned for Phase 2 (not shipped in this build)
+## Recitation engine (shipped in Phase 2)
 
-- `@tilawa/core` 1.x (MIT code, pinned to `1.0.0-rc.1`; do not use the `latest` tag, which is the older 0.x line).
-- Models `spliced-clean` / `spliced-clean-lite`: CC BY 4.0. Credit "Tilawa (tilawa.dev)" and its sources (tlog by Tarteel, Quranic Universal Ayahs by QUD, muaalem/quran-transcript by obadx (MIT), k2-fsa icefall (Apache-2.0), Tanzil). The model card says some training sources carried no licence tag.
-- The older NPL-1.2 model (Quran-Lab) is **not** used.
-- onnxruntime-web (MIT).
+| Item | Where | Licence / terms |
+|---|---|---|
+| `@tilawa/core` 1.0.0-rc.1 (bundled) | `www/vendor/tilawa.js` (built by `tools/recog`) | MIT. Pinned: never use the npm `latest` tag (old 0.x line with NPL-licensed models). |
+| onnxruntime-web 1.30.0 (wasm, plain build) | `www/vendor/ort/` | MIT |
+| Quran reference per word (Tanzil Uthmani, phonemized with quran-transcript) | `www/data/ref-v2.json` | Tanzil CC BY 3.0 (verbatim, credit Tanzil, tanzil.net); quran-transcript MIT |
+| Models `spliced-clean-lite` (24.7 MB) / `spliced-clean` (67.8 MB) | **not bundled**: downloaded once from tilawa.dev on first use, stored in the device Cache API | CC BY 4.0. Credit "Tilawa (tilawa.dev)", tlog (Tarteel, CC-BY), Quranic Universal Ayahs (QUD, CC-BY), muaalem / quran-transcript (obadx, MIT), k2-fsa icefall (Apache-2.0), Tanzil. The model card says some training sources carried no licence tag (used at the authors' own risk). |
+| Older Quran-Lab NPL-1.2 model | not used | non-commercial, share-alike |
+| Test audio (tools/recog, not shipped) | EveryAyah mp3 downloaded to a local cache | see the EveryAyah row above |
+
+The recognizer is "Preview" quality (its own model card: 7 of 13 release bars met). It does not check tajweed or pronunciation. Audio is processed on the device and is never sent anywhere.
 
 ## Tools
 

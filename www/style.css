@@ -253,3 +253,7 @@ label>input,label>select{margin-top:6px;color:var(--text);font-weight:500}
 .cont{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .cont>div{display:grid;gap:2px}
 .cont .btn{flex:none}
+
+/* today's accuracy widget */
+.accw{display:flex;align-items:center;gap:14px}
+.accw .tiles{flex:1;grid-template-columns:1fr 1fr}

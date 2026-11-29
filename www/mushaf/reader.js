@@ -7,6 +7,7 @@ import { toggleBookmark } from '../core/ext.js';
 import { RECITERS, reciterById } from '../audio/reciters.js';
 import { createPlayer } from '../audio/player.js';
 import * as store from '../audio/store.js';
+import { createRecite } from './recite.js';
 import { filesWord } from '../core/format.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -36,6 +37,7 @@ export function createReader(W) {
   let renderTok = 0, saveTimer = null, jumpTab = 'surah', typical = null;
   let ps = null;                        // player sheet working state
   let dl = null;                        // active download {ctrl}
+  let recite = null, mode0 = 'read';    // recite.js (created below); screen mode: 'read' | 'recite'
   const M = () => W.state().mushaf;
   const prefs = () => M().prefs;
 
@@ -89,7 +91,7 @@ export function createReader(W) {
         for (const it of l[1]) {
           const w = document.createElement('span');
           w.className = it[2] === 0 ? 'mw mk' : 'mw';
-          w.dataset.s = it[0]; w.dataset.a = it[1]; w.dataset.id = ayahId(it[0], it[1]);
+          w.dataset.s = it[0]; w.dataset.a = it[1]; w.dataset.w = it[2]; w.dataset.id = ayahId(it[0], it[1]);
           w.textContent = it[3];
           row.appendChild(w);
         }
@@ -163,6 +165,7 @@ export function createReader(W) {
     const t = typical;
     const fits = els.map(el => fitPage(el, boxW, boxH, t));
     if (spread) { const f = Math.min(...fits.map(x => x.font)); if (f < Math.max(...fits.map(x => x.font)) * 0.98) els.forEach(el => fitPage(el, boxW, boxH, t)); }
+    if (recite) recite.onRender();
     paint(); updateBar();
     const st = $('#mzStage'); st.scrollTop = 0; st.scrollLeft = 0;
     if (dir && !reduceMotion() && host.animate) host.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' });
@@ -176,6 +179,7 @@ export function createReader(W) {
     const mark = (a, cls) => { if (a) host.querySelectorAll(`.mw[data-id="${ayahId(a.s, a.a)}"]`).forEach(e => e.classList.add(cls)); };
     M().bookmarks.forEach(b => host.querySelectorAll(`.mw.mk[data-id="${ayahId(b.s, b.a)}"]`).forEach(e => e.classList.add('bm')));
     mark(sel, 'sel'); mark(playing, 'play');
+    if (recite) recite.paint();
   }
 
   function updateBar() {
@@ -346,6 +350,7 @@ export function createReader(W) {
     if (!t) return;
     const m = t.dataset.m, v = t.dataset.v, p = prefs();
     const num = k => parseInt(t.dataset[k], 10);
+    if (m.startsWith('rc')) { recite.handle(m, t); return; }
     switch (m) {
       case 'close': W.closeSheet(); break;
       case 'prev': step(-1); break;
@@ -454,7 +459,8 @@ export function createReader(W) {
         <button class="mz-pinfo" data-m="player" aria-label="خيارات الاستماع"><b id="mzPn">الاستماع</b><small id="mzPs"></small></button>
         <button class="mz-ib" data-m="pprev" aria-label="الآية السابقة">${ICON.next}</button>
         <button class="mz-ib" data-m="pnext" aria-label="الآية التالية">${ICON.prev}</button>
-      </div></div>`;
+      </div>
+      ${recite.panelHTML()}</div>`;
     built = true;
     bindStage(); applyTheme(); miniUpdate();
     new ResizeObserver(() => { if (visible && idx) { clearTimeout(build.rt); build.rt = setTimeout(() => render(), 120); } }).observe($('#mzStage'));
@@ -466,15 +472,20 @@ export function createReader(W) {
   document.addEventListener('submit', onSubmit, true);
   document.addEventListener('keydown', onKey);
 
+  recite = createRecite({ W, $, esc, ICON, seg, sw, sheet, prefs, idx: () => idx, visiblePages, goPage: p => go(p, 1), startPlay });
+
   return {
-    show() {
+    show(mode = 'read') {
+      mode0 = mode;
       if (!built) build();
       visible = true; root.hidden = false; applyTheme();
+      $('#mz').dataset.mode = mode; recite.setActive(mode === 'recite');
       const last = M().last;
       if (!idx && last) cur = last.page;
       render();
     },
-    hide() { visible = false; if (root) root.hidden = true; },
+    hide() { visible = false; if (root) root.hidden = true; if (recite) recite.setActive(false); },
+    recite: () => recite,
     player,
     /** Open the Mushaf at the saved position (used by the Home "continue" card). */
     lastPage: () => (M().last && M().last.page) || null,
