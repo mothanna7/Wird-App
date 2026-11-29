@@ -7,10 +7,12 @@ import { toggleBookmark } from '../core/ext.js';
 import { RECITERS, reciterById } from '../audio/reciters.js';
 import { createPlayer } from '../audio/player.js';
 import * as store from '../audio/store.js';
+import { filesWord } from '../core/format.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const p3 = n => String(n).padStart(3, '0');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SPREAD_MIN_W = 640;
 const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const surahName = s => SURAH_NAMES[s - 1];
 
@@ -58,9 +60,9 @@ export function createReader(W) {
   /* ---------- layout mode ---------- */
   function stageSize() { const st = $('#mzStage'); return { w: st.clientWidth, h: st.clientHeight }; }
   function mode() {
-    const v = prefs().view;
+    const v = prefs().view, { w, h } = stageSize();
+    if (w < SPREAD_MIN_W) return 'single';          // two pages would be unreadably small
     if (v === 'single' || v === 'spread') return v;
-    const { w, h } = stageSize();
     return w >= 760 && w > h ? 'spread' : 'single';
   }
   const visiblePages = () => {
@@ -157,6 +159,7 @@ export function createReader(W) {
     host.replaceChildren(...els);                       // DOM order = right to left in an RTL flex row
     host.dataset.mode = spread ? 'spread' : 'single';
     host.dataset.size = prefs().size;
+    $('#mzStage').style.touchAction = prefs().size === 'large' ? 'pan-x pan-y' : 'pan-y';   // large text must pan sideways
     const t = typical;
     const fits = els.map(el => fitPage(el, boxW, boxH, t));
     if (spread) { const f = Math.min(...fits.map(x => x.font)); if (f < Math.max(...fits.map(x => x.font)) * 0.98) els.forEach(el => fitPage(el, boxW, boxH, t)); }
@@ -225,7 +228,6 @@ export function createReader(W) {
     const plan = player.plan;
     if (plan && prefs().continueNext && plan.s < 114) startPlay(plan.s + 1, 1, AYAH_COUNTS[plan.s]);
   });
-  player.on('sleep', () => { miniUpdate(); if (W.sheetIs('player')) openPlayerSheet(); });
 
   function miniUpdate() {
     if (!built) return;
@@ -233,7 +235,7 @@ export function createReader(W) {
     $('#mzPlay').innerHTML = player.playing ? ICON.pause : ICON.play;
     $('#mzPlay').setAttribute('aria-label', player.playing ? 'إيقاف مؤقت' : 'تشغيل');
     $('#mzPn').textContent = st ? `سورة ${surahName(st.s)} • آية ${st.a}` : 'الاستماع';
-    $('#mzPs').textContent = reciterById(prefs().reciter).name + (player.sleep ? ' • مؤقّت النوم' : '');
+    $('#mzPs').textContent = reciterById(prefs().reciter).name;
     W.indicize($('#mzPlayer'));
   }
 
@@ -250,7 +252,7 @@ export function createReader(W) {
       <p class="sh-msg mz-ayah-txt">${esc(txt.length > 130 ? txt.slice(0, 130) + '…' : txt)}</p>
       <div class="sh-actions">
         <button class="btn primary" data-m="playFrom" data-s="${s}" data-a="${a}">${ICON.play}<span>استماع من هذه الآية</span></button>
-        <div class="mz-line"><span>تكرار هذه الآية</span>${seg([[3, '٣×'], [5, '٥×'], [10, '١٠×']], '', 'repeatOne', `data-s="${s}" data-a="${a}"`)}</div>
+        <div class="mz-line"><span>تكرار هذه الآية</span>${seg([[3, '3×'], [5, '5×'], [10, '10×']], '', 'repeatOne', `data-s="${s}" data-a="${a}"`)}</div>
         <button class="btn" data-m="bm" data-s="${s}" data-a="${a}">${bm ? 'إزالة العلامة' : 'إضافة علامة'}</button>
         <button class="btn" data-m="logAyah" data-s="${s}" data-from="${a}" data-to="${a}">تسجيل هذه الآية كمقروءة</button>
         ${part && (part.from !== a || part.to !== a) ? `<button class="btn" data-m="logAyah" data-s="${s}" data-from="${part.from}" data-to="${part.to}">تسجيل ما في الصفحة (آية ${part.from} – ${part.to})</button>` : ''}
@@ -287,7 +289,7 @@ export function createReader(W) {
   function openPrefsSheet() {
     const p = prefs();
     sheet(`<h3 class="sh-title">إعدادات المصحف</h3>
-      <div class="mz-set"><span>العرض</span>${seg([['auto', 'تلقائي'], ['single', 'صفحة'], ['spread', 'صفحتان']], p.view, 'pview')}</div>
+      <div class="mz-set"><span>العرض</span>${seg([['auto', 'تلقائي'], ['single', 'صفحة'], ['spread', 'صفحتان']], p.view, 'pview')}${stageSize().w < SPREAD_MIN_W ? '<small class="muted">عرض الصفحتين يعمل على الشاشات العريضة أو بوضع أفقي.</small>' : ''}</div>
       <div class="mz-set"><span>حجم الخط</span>${seg([['fit', 'ملائم للشاشة'], ['width', 'عرض الشاشة'], ['large', 'كبير']], p.size, 'psize')}</div>
       <div class="mz-set"><span>الخلفية</span>${seg([['app', 'التطبيق'], ['light', 'فاتح'], ['dark', 'داكن'], ['sepia', 'ورقي']], p.theme, 'ptheme')}</div>
       <div class="mz-set row"><span>أرقام الآيات</span>${sw(p.nums, 'pnums')}</div>
@@ -296,22 +298,19 @@ export function createReader(W) {
   }
 
   /* --- player sheet --- */
-  function sleepLabel() { const z = player.sleep; return !z ? 'بدون' : z.atSurahEnd ? 'نهاية السورة' : `بعد ${Math.max(1, Math.round((z.endsAt - Date.now()) / 60000))} د`; }
   function openPlayerSheet() {
     const p = prefs();
     if (!ps) { const pl = player.plan, f = idx.firstAyah(visiblePages()[0]); ps = pl ? { s: pl.s, from: pl.from, to: pl.to } : { s: (sel || f).s, from: (sel || f).a, to: AYAH_COUNTS[(sel || f).s - 1] }; }
-    const rep = v => seg([[1, '١'], [2, '٢'], [3, '٣'], [5, '٥'], [10, '١٠'], [0, '∞']], v, 'prep');
-    sheet(`<h3 class="sh-title">الاستماع</h3>
+        sheet(`<h3 class="sh-title">الاستماع</h3>
       <label class="mz-f">القارئ<select data-minp="reciter">${RECITERS.map(r => `<option value="${r.id}" ${r.id === p.reciter ? 'selected' : ''}>${r.name}</option>`).join('')}</select></label>
       <label class="mz-f">السورة<select data-minp="psurah">${SURAH_NAMES.map((n, i) => `<option value="${i + 1}" ${ps.s === i + 1 ? 'selected' : ''}>${i + 1}. ${n}</option>`).join('')}</select></label>
       <div class="row2"><label>من آية<input type="number" inputmode="numeric" min="1" max="${AYAH_COUNTS[ps.s - 1]}" value="${ps.from}" data-minp="pfrom"></label>
         <label>إلى آية<input type="number" inputmode="numeric" min="1" max="${AYAH_COUNTS[ps.s - 1]}" value="${ps.to}" data-minp="pto"></label></div>
-      <div class="mz-set"><span>تكرار الآية</span>${seg([[1, '١'], [2, '٢'], [3, '٣'], [5, '٥'], [10, '١٠'], [0, '∞']], p.repeatAyah, 'prepA')}</div>
-      <div class="mz-set"><span>تكرار المقطع (من – إلى)</span>${seg([[1, '١'], [2, '٢'], [3, '٣'], [5, '٥'], [10, '١٠'], [0, '∞']], p.repeatRange, 'prepR')}</div>
-      <div class="mz-set"><span>السرعة</span>${seg([[0.75, '٠٫٧٥'], [1, '١'], [1.25, '١٫٢٥'], [1.5, '١٫٥']], p.speed, 'pspeed')}</div>
-      <div class="mz-set"><span>مؤقّت النوم <small class="muted">(${sleepLabel()})</small></span>${seg([[0, 'بدون'], [10, '١٠'], [20, '٢٠'], [30, '٣٠'], [60, '٦٠'], ['surah', 'نهاية السورة']], player.sleep ? (player.sleep.atSurahEnd ? 'surah' : '') : 0, 'psleep')}</div>
+      <div class="mz-set"><span>تكرار الآية</span>${seg([[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10'], [0, '∞']], p.repeatAyah, 'prepA')}</div>
+      <div class="mz-set"><span>تكرار المقطع (من – إلى)</span>${seg([[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10'], [0, '∞']], p.repeatRange, 'prepR')}</div>
+      <div class="mz-set"><span>السرعة</span>${seg([[0.75, '0.75'], [1, '1'], [1.25, '1.25'], [1.5, '1.5']], p.speed, 'pspeed')}</div>
       <div class="mz-set row"><span>الانتقال للسورة التالية تلقائيًا</span>${sw(p.continueNext, 'pcont')}</div>
-      <div class="mz-set"><span>الاستماع دون إنترنت</span><div id="mzDl" class="mz-dl"><small class="muted">جارٍ الفحص…</small></div></div>
+      <div class="mz-set"><span>الاستماع دون إنترنت</span><div id="mzDl" class="mz-dl"><small class="muted">جارِ الفحص…</small></div></div>
       <div class="sh-actions"><button class="btn primary" data-m="pstart">${ICON.play}<span>ابدأ الاستماع</span></button><button class="btn ghost" data-m="close">إغلاق</button></div>`, 'player');
     refreshDl();
   }
@@ -323,8 +322,8 @@ export function createReader(W) {
       if (!$('#mzDl')) return;
       if (dl && dl.s === ps.s) return;
       const full = st.have >= st.total;
-      box.innerHTML = full ? `<span class="ok">✓ سورة ${esc(surahName(ps.s))} محمّلة (${st.total} ملفات)</span><button class="btn sm danger" data-m="dlrm">حذف</button>`
-        : `<small class="muted">${st.have ? `محمّل ${st.have} من ${st.total}` : `${st.total} ملفات صوتية`}</small><button class="btn sm" data-m="dlgo">${st.have ? 'إكمال التحميل' : 'تحميل السورة'}</button>`;
+      box.innerHTML = full ? `<span class="ok">✓ سورة ${esc(surahName(ps.s))} محمّلة (${filesWord(st.total)})</span><button class="btn sm danger" data-m="dlrm">حذف</button>`
+        : `<small class="muted">${st.have ? `محمّل ${st.have} من ${st.total}` : `${filesWord(st.total)} صوتية`}</small><button class="btn sm" data-m="dlgo">${st.have ? 'إكمال التحميل' : 'تحميل السورة'}</button>`;
       W.indicize(box);
     } catch (e) { box.innerHTML = '<small class="muted">التخزين غير متاح</small>'; }
   }
@@ -376,7 +375,6 @@ export function createReader(W) {
       case 'prepA': p.repeatAyah = +v; W.save(); openPlayerSheet(); break;
       case 'prepR': p.repeatRange = +v; W.save(); openPlayerSheet(); break;
       case 'pspeed': p.speed = +v; player.setSpeed(p.speed); W.save(); openPlayerSheet(); break;
-      case 'psleep': player.setSleep(v === 'surah' ? 'surah' : +v); openPlayerSheet(); break;
       case 'pcont': p.continueNext = !p.continueNext; W.save(); openPlayerSheet(); break;
       case 'pstart': { const from = Math.max(1, ps.from), to = Math.max(from, ps.to); W.closeSheet(); startPlay(ps.s, from, to); break; }
       case 'dlgo': startDownload(); break;
@@ -443,13 +441,13 @@ export function createReader(W) {
     root.innerHTML = `<div class="mz" id="mz">
       <header class="mz-bar">
         <button class="mz-title" data-m="jump" aria-label="الانتقال إلى سورة أو جزء أو صفحة"><b id="mzT1">المصحف</b><span id="mzT2"></span></button>
+        <button class="mz-ib" data-m="prev" aria-label="الصفحة السابقة">${ICON.chev}</button>
+        <button class="mz-ib flip" data-m="next" aria-label="الصفحة التالية">${ICON.chev}</button>
         <button class="mz-ib" data-m="search" aria-label="بحث">${ICON.search}</button>
         <button class="mz-ib" data-m="prefs" aria-label="إعدادات المصحف">${ICON.gear}</button>
       </header>
       <div class="mz-stage" id="mzStage">
-        <div class="mz-pages" id="mzPages"><p class="mz-msg">جارٍ التحميل…</p></div>
-        <button class="mz-edge r" data-m="prev" aria-label="الصفحة السابقة">${ICON.chev}</button>
-        <button class="mz-edge l" data-m="next" aria-label="الصفحة التالية">${ICON.chev}</button>
+        <div class="mz-pages" id="mzPages"><p class="mz-msg">جارِ التحميل…</p></div>
       </div>
       <div class="mz-player" id="mzPlayer">
         <button class="mz-play" id="mzPlay" data-m="play" aria-label="تشغيل">${ICON.play}</button>

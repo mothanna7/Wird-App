@@ -605,7 +605,7 @@ function viewSettings() {
   return `
   <div class="card"><h2>القراءة</h2>
     <button class="btn wide" data-act="tab" data-t="history">سجل القراءة</button>
-    <p class="muted small" style="margin:10px 0 0">إعدادات المصحف والاستماع (العرض، حجم الخط، القارئ، المؤقت) داخل شاشة «المصحف».</p>
+    <p class="muted small" style="margin:10px 0 0">إعدادات المصحف والاستماع (العرض، حجم الخط، القارئ، التكرار) داخل شاشة «المصحف».</p>
   </div>
   <div class="card"><h2>المظهر</h2>
     <div class="set-row" style="display:block"><span>الوضع</span><div style="margin-top:8px">${seg([['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']], s.mode, 'data-act="mode"')}</div></div>

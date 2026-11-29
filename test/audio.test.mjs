@@ -31,3 +31,18 @@ test('offline download list: basmala file only for surahs that play it', () => {
   assert.equal(urlsForSurah(r, 2).length, 287);
   assert.equal(new Set(urlsForSurah(r, 2)).size, 287);
 });
+
+import { filesWord } from '../www/core/format.js';
+test('Arabic count agreement for files', () => {
+  assert.equal(filesWord(1), 'ملف واحد');
+  assert.equal(filesWord(2), 'ملفان');
+  assert.equal(filesWord(3), '3 ملفات');
+  assert.equal(filesWord(10), '10 ملفات');
+  assert.equal(filesWord(11), '11 ملفًا');
+  assert.equal(filesWord(44), '44 ملفًا');
+  assert.equal(filesWord(287), '287 ملفًا');
+});
+test('sleep timer is gone from the player', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../www/audio/player.js', import.meta.url), 'utf8');
+  assert.ok(!/sleep/i.test(src));
+});

@@ -1,4 +1,4 @@
-/* Ayah-by-ayah audio player: plan (repeat logic) + <audio> element + offline cache + sleep timer + media session. */
+/* Ayah-by-ayah audio player: plan (repeat logic) + <audio> element + offline cache + media session. */
 import { createPlan } from '../core/plan.js';
 import { ayahUrl, reciterById, DEFAULT_RECITER } from './reciters.js';
 import { resolve } from './store.js';
@@ -12,7 +12,7 @@ export function createPlayer() {
   const L = {};                          // listeners
   const emit = (t, d) => (L[t] || []).forEach(f => { try { f(d); } catch (e) { console.error(e); } });
   let plan = null, step = null, reciter = reciterById(DEFAULT_RECITER), speed = 1, playing = false;
-  let sleepTimer = null, sleepEnd = null, sleepAtSurahEnd = false, token = 0, retried = false;
+  let token = 0, retried = false;
 
   function mediaSession() {
     if (!('mediaSession' in navigator)) return;
@@ -53,11 +53,8 @@ export function createPlayer() {
     emit('error', { message: navigator.onLine === false ? 'لا يوجد اتصال، نزّل السورة للاستماع دون إنترنت' : 'تعذر تشغيل الصوت', error: e });
   }
   function finish() {
-    playing = false; step = null; clearSleepIfSurahEnd(true);
+    playing = false; step = null;
     emit('state', { playing }); emit('done', { plan });
-  }
-  function clearSleepIfSurahEnd(ended) {
-    if (ended && sleepAtSurahEnd) { api.cancelSleep(); }
   }
 
   audio.addEventListener('ended', () => { if (plan) startStep(plan.next()); });
@@ -75,7 +72,6 @@ export function createPlayer() {
     get plan() { return plan; },
     get reciter() { return reciter; },
     get speed() { return speed; },
-    get sleep() { return sleepTimer || sleepAtSurahEnd ? { endsAt: sleepEnd, atSurahEnd: sleepAtSurahEnd } : null; },
 
     /** opts: { s, from, to, repeatAyah, repeatRange, basmala } */
     play(opts) { mediaSession(); plan = createPlan(opts); return startStep(plan.current()); },
@@ -90,16 +86,6 @@ export function createPlayer() {
     setSpeed(v) { speed = +v || 1; audio.playbackRate = speed; audio.defaultPlaybackRate = speed; },
     setReciter(r) { reciter = typeof r === 'string' ? reciterById(r) : r; if (plan && step) { const was = playing; startStep(step).then(() => { if (!was) api.pause(); }); } },
 
-    /** minutes (number) or 'surah' (stop when the plan ends). */
-    setSleep(v) {
-      api.cancelSleep();
-      if (v === 'surah') { sleepAtSurahEnd = true; emit('sleep', api.sleep); return; }
-      const ms = (+v || 0) * 60000; if (!ms) return;
-      sleepEnd = Date.now() + ms;
-      sleepTimer = setTimeout(() => { sleepTimer = null; sleepEnd = null; api.pause(); emit('sleep', null); }, ms);
-      emit('sleep', api.sleep);
-    },
-    cancelSleep() { if (sleepTimer) clearTimeout(sleepTimer); sleepTimer = null; sleepEnd = null; sleepAtSurahEnd = false; emit('sleep', null); }
   };
   return api;
 }

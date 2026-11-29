@@ -1,3 +1,4 @@
+@font-face{font-family:AmiriQuran;src:url('../data/fonts/amiri-quran.woff2') format('woff2');font-display:swap}
 /* Mushaf reader + audio player. Reuses the app tokens (--bg, --card, --text, --muted, --accent, --border). */
 #mz-root{position:fixed;left:0;right:0;top:0;bottom:var(--nav-h,76px);z-index:10}
 #mz-root[hidden]{display:none}
@@ -16,18 +17,15 @@ body.mz-on #view{display:none}
 .mz-title{flex:1;min-width:0;text-align:start;display:flex;flex-direction:column;padding:4px 8px;border-radius:12px;min-height:44px;justify-content:center}
 .mz-title b{font-size:1.05rem;line-height:1.25}
 .mz-title span{font-size:.78rem;color:var(--mzsub)}
-.mz-ib{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--mzink);flex:none}
+.mz-ib{width:40px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--mzink);flex:none}
 .mz-ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mz-ib.flip svg{transform:scaleX(-1)}
 .mz-ib:active,.mz-title:active{background:rgba(var(--accent-rgb),.12)}
 
 .mz-stage{position:relative;flex:1;min-height:0;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 .mz-pages{display:flex;gap:10px;justify-content:center;align-items:flex-start;min-height:100%;padding:0 10px;min-width:100%;width:max-content}
 .mz-pages[data-size=large]{justify-content:flex-start}
 .mz-msg{margin:40px auto;color:var(--mzsub);text-align:center}
-.mz-edge{position:absolute;top:50%;transform:translateY(-50%);width:26px;height:64px;display:grid;place-items:center;color:var(--mzsub);opacity:.4;z-index:2;border-radius:10px}
-.mz-edge svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.mz-edge.r{right:0}.mz-edge.l{left:0}.mz-edge.l svg{transform:scaleX(-1)}
-.mz-edge:active{opacity:.9;background:rgba(var(--accent-rgb),.14)}
 
 .mp{flex:none;display:flex;flex-direction:column;color:var(--mzink)}
 .mp-head,.mp-num{font-family:var(--font);font-size:13px;line-height:26px;height:26px;color:var(--mzsub);display:flex;justify-content:space-between;padding:0 4px}
@@ -55,6 +53,7 @@ body.mz-on #view{display:none}
 
 /* sheets */
 .sh-actions .btn svg{width:20px;height:20px;fill:currentColor}
+.mz-li.res span,.mz-ayah-txt{font-family:AmiriQuran,var(--font)}
 .mz-ayah-txt{font-size:1.2rem;line-height:2.1;color:var(--text)}
 .mz-line{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .mz-line .seg{min-width:55%}
@@ -83,4 +82,4 @@ body.mz-on #view{display:none}
 .mz-dl .bar{flex:1;height:8px;min-width:80px}
 .mz-dl .ok{color:var(--accent);font-weight:700;font-size:.9rem}
 
-@media (prefers-reduced-motion: reduce){.mz *,.mz-edge{transition:none!important}}
+@media (prefers-reduced-motion: reduce){.mz *{transition:none!important}}
