@@ -120,3 +120,33 @@ test('real traces: a skipped ayah is marked omitted for its words (Husary, Al-Fa
 test('known limitation recorded: Muaiqly Al-Fatiha correct run gets one false wrong_word flag', () => {
   const s = replay('muaiqly_1_correct'); assert.equal(s.wrong, 1); assert.ok(s.score >= 95);
 });
+
+test('session: errors() lists only non-suspected mistakes; trim() ends the passage at the last reached ayah', () => {
+  const rec = createRecitation({ passage: { s: 1, from: 1, to: 7 }, wordCount: wc });
+  assert.equal(rec.reachedEnd, false);
+  rec.push({ k: 'pos', state: 'locked', at: { s: 1, a: 1, w: 1 } });
+  rec.push({ k: 'pos', state: 'locked', at: { s: 1, a: 2, w: 1 } });
+  rec.push({ k: 'chk', id: 'x', state: 'suspected', cls: 'wrong_word', at: { s: 1, a: 2, w: 1 } });
+  assert.deepEqual(rec.errors(), []);                         // suspected = no alert yet
+  rec.push({ k: 'chk', id: 'x', state: 'confirmed', cls: 'wrong_word', at: { s: 1, a: 2, w: 1 } });
+  assert.deepEqual(rec.errors(), ['x']);
+  rec.push({ k: 'chk', id: 'x', state: 'resolved', cls: 'wrong_word', at: { s: 1, a: 2, w: 1 } });
+  assert.deepEqual(rec.errors(), []);                         // self-correction cancels it
+  rec.push({ k: 'chk', id: 'y', state: 'confirmed', cls: 'wrong_word', at: { s: 1, a: 2, w: 1 } });
+  rec.trim();
+  assert.equal(rec.passage.to, 2);
+  const sm = rec.summary({ countUnreached: true });
+  assert.equal(sm.total, wc(1, 1) + wc(1, 2));
+  assert.equal(sm.wrong, 1); assert.equal(sm.missing, wc(1, 2) - 1);   // only ayahs 1-2 count, not 3-7
+});
+
+test('session: reachedEnd turns true on the passage last word; free recitation never reports it', () => {
+  const rec = createRecitation({ passage: { s: 112, from: 1, to: 4 }, wordCount: wc });
+  rec.push({ k: 'pos', state: 'locked', at: { s: 112, a: 4, w: wc(112, 4) - 1 } });
+  assert.equal(rec.reachedEnd, false);
+  rec.push({ k: 'pos', state: 'locked', at: { s: 112, a: 4, w: wc(112, 4) } });
+  assert.equal(rec.reachedEnd, true);
+  const free = createRecitation({ passage: null, wordCount: wc });
+  free.push({ k: 'pos', state: 'locked', at: { s: 1, a: 1, w: 1 } });
+  assert.equal(free.reachedEnd, false); free.trim(); assert.equal(free.passage, null);
+});

@@ -1,6 +1,6 @@
 {
   "name": "wird",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "وِرد - متابعة ختمات القرآن مع لوحة إحصائيات قابلة للتخصيص",
   "private": true,
   "dependencies": {

@@ -38,6 +38,9 @@ export function createReader(W) {
   let ps = null;                        // player sheet working state
   let dl = null;                        // active download {ctrl}
   let recite = null, mode0 = 'read';    // recite.js (created below); screen mode: 'read' | 'recite'
+  let autoNext = false;                 // listening started without an explicit range: carry on to the next surah
+  const landscape = () => window.innerWidth > window.innerHeight;
+  const eff = () => { const z = prefs().size; return z === 'fit' && landscape() ? 'width' : z; };   // "fit to screen" overlaps when rotated: use screen width instead
   const M = () => W.state().mushaf;
   const prefs = () => M().prefs;
 
@@ -112,7 +115,7 @@ export function createReader(W) {
     const nat = rows.map(r => r.getBoundingClientRect().width);
     const maxNat = Math.max(1, ...nat);
     rows.forEach(r => { r.style.width = ''; });
-    const p = +el.dataset.p, size = prefs().size;
+    const p = +el.dataset.p, size = eff();
     let fontW = 100 * boxW / maxNat * 0.985;
     if (p <= 2 && nat100Typical) fontW = Math.min(fontW, 100 * boxW / nat100Typical * 1.12);
     let font = fontW, lineH;
@@ -160,7 +163,7 @@ export function createReader(W) {
     const els = pages.map(buildPage);
     host.replaceChildren(...els);                       // DOM order = right to left in an RTL flex row
     host.dataset.mode = spread ? 'spread' : 'single';
-    host.dataset.size = prefs().size;
+    host.dataset.size = eff();
     $('#mzStage').style.touchAction = prefs().size === 'large' ? 'pan-x pan-y' : 'pan-y';   // large text must pan sideways
     const t = typical;
     const fits = els.map(el => fitPage(el, boxW, boxH, t));
@@ -210,18 +213,19 @@ export function createReader(W) {
 
   /* ---------- player glue ---------- */
   function startPlay(s, from, to, over = {}) {
-    const p = prefs();
+    const p = prefs(), { auto = false, ...rest } = over;
+    autoNext = auto;
     player.setReciter(p.reciter); player.setSpeed(p.speed);
-    player.play({ s, from, to, repeatAyah: p.repeatAyah, repeatRange: p.repeatRange, ...over });
+    player.play({ s, from, to, repeatAyah: p.repeatAyah, repeatRange: p.repeatRange, ...rest });
   }
   function playFromPage() {
     const f = idx.firstAyah(visiblePages()[0]);
-    startPlay(f.s, f.a, AYAH_COUNTS[f.s - 1]);
+    startPlay(f.s, f.a, AYAH_COUNTS[f.s - 1], { auto: true });
   }
   player.on('step', st => {
     playing = st ? { s: st.s, a: st.a } : null;
     paint(); miniUpdate();
-    if (st && prefs().follow && idx && visible) {
+    if (st && (prefs().follow || autoNext) && idx && visible) {
       const id = ayahId(st.s, st.a), a = idx.ayahPage[id], b = idx.ayahLastPage[id], vis = visiblePages();
       if (!vis.some(p => p >= a && p <= b)) { cur = a; render(1); }
     }
@@ -230,7 +234,7 @@ export function createReader(W) {
   player.on('error', e => W.toast(e.message));
   player.on('done', () => {
     const plan = player.plan;
-    if (plan && prefs().continueNext && plan.s < 114) startPlay(plan.s + 1, 1, AYAH_COUNTS[plan.s]);
+    if (plan && autoNext && plan.s < 114) startPlay(plan.s + 1, 1, AYAH_COUNTS[plan.s], { auto: true });
   });
 
   function miniUpdate() {
@@ -241,6 +245,18 @@ export function createReader(W) {
     $('#mzPn').textContent = st ? `سورة ${surahName(st.s)} • آية ${st.a}` : 'الاستماع';
     $('#mzPs').textContent = reciterById(prefs().reciter).name;
     W.indicize($('#mzPlayer'));
+  }
+
+  /* ---------- copy an ayah ---------- */
+  const arDigits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  async function copyAyah(s, a) {
+    const text = `${idx.ayahText(s, a)} ﴿${arDigits(a)}﴾\n[سورة ${surahName(s)}: ${arDigits(a)}]`;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+    if (!ok) {
+      try { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e) {}
+    }
+    W.closeSheet(); W.toast(ok ? 'تم نسخ الآية ✓' : 'تعذر النسخ');
   }
 
   /* ---------- sheets ---------- */
@@ -257,6 +273,7 @@ export function createReader(W) {
       <div class="sh-actions">
         <button class="btn primary" data-m="playFrom" data-s="${s}" data-a="${a}">${ICON.play}<span>استماع من هذه الآية</span></button>
         <div class="mz-line"><span>تكرار هذه الآية</span>${seg([[3, '3×'], [5, '5×'], [10, '10×']], '', 'repeatOne', `data-s="${s}" data-a="${a}"`)}</div>
+        <button class="btn" data-m="copy" data-s="${s}" data-a="${a}">نسخ الآية</button>
         <button class="btn" data-m="bm" data-s="${s}" data-a="${a}">${bm ? 'إزالة العلامة' : 'إضافة علامة'}</button>
         <button class="btn" data-m="logAyah" data-s="${s}" data-from="${a}" data-to="${a}">تسجيل هذه الآية كمقروءة</button>
         ${part && (part.from !== a || part.to !== a) ? `<button class="btn" data-m="logAyah" data-s="${s}" data-from="${part.from}" data-to="${part.to}">تسجيل ما في الصفحة (آية ${part.from} – ${part.to})</button>` : ''}
@@ -294,7 +311,7 @@ export function createReader(W) {
     const p = prefs();
     sheet(`<h3 class="sh-title">إعدادات المصحف</h3>
       <div class="mz-set"><span>العرض</span>${seg([['auto', 'تلقائي'], ['single', 'صفحة'], ['spread', 'صفحتان']], p.view, 'pview')}${stageSize().w < SPREAD_MIN_W ? '<small class="muted">عرض الصفحتين يعمل على الشاشات العريضة أو بوضع أفقي.</small>' : ''}</div>
-      <div class="mz-set"><span>حجم الخط</span>${seg([['fit', 'ملائم للشاشة'], ['width', 'عرض الشاشة'], ['large', 'كبير']], p.size, 'psize')}</div>
+      <div class="mz-set"><span>حجم الخط</span>${seg(landscape() ? [['width', 'عرض الشاشة'], ['large', 'كبير']] : [['fit', 'ملائم للشاشة'], ['width', 'عرض الشاشة'], ['large', 'كبير']], eff(), 'psize')}${landscape() ? '<small class="muted">في الوضع الأفقي يُستخدم «عرض الشاشة» تلقائيًا لمنع التداخل، ويعود «ملائم للشاشة» عند الرجوع للوضع الرأسي.</small>' : ''}</div>
       <div class="mz-set"><span>الخلفية</span>${seg([['app', 'التطبيق'], ['light', 'فاتح'], ['dark', 'داكن'], ['sepia', 'ورقي']], p.theme, 'ptheme')}</div>
       <div class="mz-set row"><span>أرقام الآيات</span>${sw(p.nums, 'pnums')}</div>
       <div class="mz-set row"><span>تتبّع الآية أثناء الاستماع</span>${sw(p.follow, 'pfollow')}</div>
@@ -313,7 +330,7 @@ export function createReader(W) {
       <div class="mz-set"><span>تكرار الآية</span>${seg([[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10'], [0, '∞']], p.repeatAyah, 'prepA')}</div>
       <div class="mz-set"><span>تكرار المقطع (من – إلى)</span>${seg([[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10'], [0, '∞']], p.repeatRange, 'prepR')}</div>
       <div class="mz-set"><span>السرعة</span>${seg([[0.75, '0.75'], [1, '1'], [1.25, '1.25'], [1.5, '1.5']], p.speed, 'pspeed')}</div>
-      <div class="mz-set row"><span>الانتقال للسورة التالية تلقائيًا</span>${sw(p.continueNext, 'pcont')}</div>
+      <div class="mz-set row"><span>السورة التالية تلقائيًا (للمقطع المحدد؛ بلا تحديد تكون تلقائية)</span>${sw(p.continueNext, 'pcont')}</div>
       <div class="mz-set"><span>الاستماع دون إنترنت</span><div id="mzDl" class="mz-dl"><small class="muted">جارِ الفحص…</small></div></div>
       <div class="sh-actions"><button class="btn primary" data-m="pstart">${ICON.play}<span>ابدأ الاستماع</span></button><button class="btn ghost" data-m="close">إغلاق</button></div>`, 'player');
     refreshDl();
@@ -369,11 +386,12 @@ export function createReader(W) {
       case 'gob': { const s = num('s'), a = num('a'); W.closeSheet(); sel = { s, a }; cur = idx.pageOf(s, a); render(1); break; }
       case 'rmbm': M().bookmarks = toggleBookmark(M().bookmarks, num('s'), num('a')); W.save(); openJumpSheet(); paint(); break;
       case 'bm': { M().bookmarks = toggleBookmark(M().bookmarks, num('s'), num('a')); W.save(); paint(); W.closeSheet(); W.toast('تم تحديث العلامات ✓'); break; }
-      case 'playFrom': W.closeSheet(); startPlay(num('s'), num('a'), AYAH_COUNTS[num('s') - 1]); break;
+      case 'playFrom': W.closeSheet(); startPlay(num('s'), num('a'), AYAH_COUNTS[num('s') - 1], { auto: true }); break;
+      case 'copy': copyAyah(num('s'), num('a')); break;
       case 'repeatOne': W.closeSheet(); startPlay(num('s'), num('a'), num('a'), { repeatAyah: +v, repeatRange: 1 }); break;
       case 'logAyah': W.closeSheet(); W.setLogPrefill({ surah: num('s'), from: num('from'), to: num('to') }); W.go('log'); break;
       case 'pview': p.view = v; W.save(); openPrefsSheet(); render(); break;
-      case 'psize': p.size = v; W.save(); openPrefsSheet(); render(); break;
+      case 'psize': if (!(landscape() && p.size === 'fit' && v === 'width')) p.size = v; W.save(); openPrefsSheet(); render(); break;
       case 'ptheme': p.theme = v; W.save(); applyTheme(); openPrefsSheet(); break;
       case 'pnums': p.nums = !p.nums; W.save(); applyTheme(); openPrefsSheet(); render(); break;
       case 'pfollow': p.follow = !p.follow; W.save(); openPrefsSheet(); break;
@@ -381,7 +399,7 @@ export function createReader(W) {
       case 'prepR': p.repeatRange = +v; W.save(); openPlayerSheet(); break;
       case 'pspeed': p.speed = +v; player.setSpeed(p.speed); W.save(); openPlayerSheet(); break;
       case 'pcont': p.continueNext = !p.continueNext; W.save(); openPlayerSheet(); break;
-      case 'pstart': { const from = Math.max(1, ps.from), to = Math.max(from, ps.to); W.closeSheet(); startPlay(ps.s, from, to); break; }
+      case 'pstart': { const from = Math.max(1, ps.from), to = Math.max(from, ps.to); W.closeSheet(); startPlay(ps.s, from, to, { auto: p.continueNext }); break; }
       case 'dlgo': startDownload(); break;
       case 'dlstop': if (dl) dl.ctrl.abort(); break;
       case 'dlrm': store.removeSurah(reciterById(p.reciter), ps.s).then(() => { W.toast('تم الحذف'); refreshDl(); }); break;
@@ -422,6 +440,7 @@ export function createReader(W) {
       if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6) { swiped = true; step(dx > 0 ? 1 : -1); }   // finger to the right = next page (RTL)
     });
     st.addEventListener('pointercancel', () => { down = null; });
+    st.addEventListener('contextmenu', e => e.preventDefault());      // long-press must not select a single word
     st.addEventListener('click', e => {
       if (swiped) { swiped = false; return; }
       const w = e.target.closest('.mw');

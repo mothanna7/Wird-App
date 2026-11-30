@@ -4,7 +4,7 @@ import fs from 'node:fs';
 const file = 'android/app/src/main/AndroidManifest.xml';
 if (!fs.existsSync(file)) { console.error('missing ' + file + ' (run `npx cap add android` first)'); process.exit(1); }
 let x = fs.readFileSync(file, 'utf8');
-const perms = ['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'];
+const perms = ['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.VIBRATE'];
 let added = [];
 for (const p of perms) {
   if (x.includes(`android:name="${p}"`)) continue;

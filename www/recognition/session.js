@@ -10,7 +10,7 @@ export const ST = { READ: 'read', WRONG: 'wrong', OMIT: 'omitted', MISS: 'missin
  */
 export function createRecitation({ passage = null, wordCount }) {
   const first = passage ? ordOf(passage.s, passage.from, 1) : null;
-  const last = passage ? ordOf(passage.s, passage.to, wordCount(passage.s, passage.to)) : null;
+  let last = passage ? ordOf(passage.s, passage.to, wordCount(passage.s, passage.to)) : null;
   const inPassage = o => !passage || (o >= first && o <= last);
   const base = new Map();       // ord -> READ | GAP   (from position events)
   const mistakes = new Map();   // id -> { id, cls, ord, state, conf }
@@ -86,6 +86,19 @@ export function createRecitation({ passage = null, wordCount }) {
     return [...per.values()].sort((x, y) => x.s - y.s);
   }
 
+  /** Ends the passage at the ayah of the last locked word (auto-continue: only what was actually reached counts). */
+  function trim() {
+    if (!passage || lastLocked == null) return;
+    const { s, a } = fromOrd(lastLocked), end = ordOf(s, a, wordCount(s, a));
+    if (end < last) { last = end; passage = { s: passage.s, from: passage.from, to: a }; }
+  }
+  /** Ids of mistakes that are no longer just suspected (used for the vibration / beep alert). */
+  function errors() {
+    const out = [];
+    for (const m of mistakes.values()) if (m.state !== 'suspected' && inPassage(m.ord)) out.push(m.id);
+    return out;
+  }
+
   /** Per-ayah tallies for the passage (or for ayahs seen in free mode). */
   function perAyah(opts = {}) {
     const { status } = view(opts), per = new Map();
@@ -99,10 +112,11 @@ export function createRecitation({ passage = null, wordCount }) {
   }
 
   return {
-    push, view, summary, perAyah,
+    push, view, summary, perAyah, trim, errors,
     get state() { return state; },
     get position() { return lastLocked == null ? null : fromOrd(lastLocked); },
     get cursor() { return cursor; },
-    passage
+    get reachedEnd() { return !!passage && lastLocked != null && lastLocked >= last; },
+    get passage() { return passage; }
   };
 }

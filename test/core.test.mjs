@@ -114,3 +114,12 @@ test('accuracy: word-weighted average of the day, null with no session', () => {
   assert.equal(a.sessions, 2); assert.equal(a.words, 20); assert.equal(a.pct, Math.round(100 * 18 / 20));
   assert.equal(accuracyOn([{ ...S1, added: 5 }], '2026-11-29').pct, Math.round(100 * 13 / 20));
 });
+
+test('prefs: "word by word" hide mode, auto-continue and alert flags survive cleaning', () => {
+  const d = defaultMushaf().prefs;
+  assert.equal(d.recAuto, true); assert.equal(d.recAlert, true);
+  const c = cleanMushaf({ prefs: { recHide: 'word', recAuto: false, recAlert: false } }).prefs;
+  assert.equal(c.recHide, 'word'); assert.equal(c.recAuto, false); assert.equal(c.recAlert, false);
+  assert.equal(cleanMushaf({ prefs: { recHide: 'bogus' } }).prefs.recHide, 'all');
+  assert.equal(cleanMushaf({}).prefs.recAuto, true);
+});

@@ -134,3 +134,7 @@ body.mz-on #view{display:none}
 .rc-note{font-size:.78rem;color:var(--muted);margin:4px 0 12px;line-height:1.6}
 .rc-seg{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;gap:8px;margin-bottom:8px}
 .rc-panel [hidden]{display:none!important}
+
+/* the mushaf is read as pages, not as selectable text: no word-by-word selection, no callout */
+.mz-stage,.mz-pages,.mp,.mw,.mz-ayah-txt{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.mz-pages ::selection{background:transparent}

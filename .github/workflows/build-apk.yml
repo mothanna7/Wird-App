@@ -65,6 +65,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" wird.apk \
-            --title "وِرد - بناء ${{ github.run_number }}" \
-            --notes "ملف APK جاهز للتثبيت على أندرويد."
+          gh release create "v9-${{ github.run_number }}" wird.apk \
+            --title "وِرد v9 - بناء ${{ github.run_number }}" \
+            --notes "ملف APK جاهز للتثبيت على أندرويد (الإصدار 1.4، البناء v9)."

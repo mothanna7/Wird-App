@@ -7,7 +7,7 @@ export const SIZES = ['fit', 'width', 'large'];
 export const THEMES = ['app', 'light', 'dark', 'sepia'];
 export const MAX_BOOKMARKS = 500;
 export const MAX_SESSIONS = 300;
-export const HIDE_MODES = ['all', 'ayah', 'hint'];
+export const HIDE_MODES = ['all', 'ayah', 'hint', 'word'];
 export const TIERS = ['lite', 'full'];
 
 export const defaultMushaf = () => ({
@@ -16,7 +16,7 @@ export const defaultMushaf = () => ({
   sessions: [],         // recitation results: [{ ts, date, mode, s, from, to, score, total, read, wrong, omitted, added }]
   prefs: { view: 'auto', size: 'fit', theme: 'app', nums: true, follow: true,
            reciter: DEFAULT_RECITER, speed: 1, repeatAyah: 1, repeatRange: 1, continueNext: false,
-           recTest: false, recHide: 'all', recTier: 'lite' }
+           recTest: false, recHide: 'all', recTier: 'lite', recAuto: true, recAlert: true }
 });
 
 const oneOf = (v, list, d) => list.includes(v) ? v : d;
@@ -34,7 +34,8 @@ export function cleanMushaf(m) {
     repeatAyah: Math.round(num(p.repeatAyah, 0, 99, 1)),     // 0 = endless
     repeatRange: Math.round(num(p.repeatRange, 0, 99, 1)),
     continueNext: p.continueNext === true,
-    recTest: p.recTest === true, recHide: oneOf(p.recHide, HIDE_MODES, 'all'), recTier: oneOf(p.recTier, TIERS, 'lite')
+    recTest: p.recTest === true, recHide: oneOf(p.recHide, HIDE_MODES, 'all'), recTier: oneOf(p.recTier, TIERS, 'lite'),
+    recAuto: p.recAuto !== false, recAlert: p.recAlert !== false
   };
   const l = m.last;
   if (l && Number.isInteger(l.page) && l.page >= 1 && l.page <= 604) {

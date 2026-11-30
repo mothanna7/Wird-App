@@ -18,12 +18,14 @@ export function createRecite(c) {
   const eng = createEngine();
   let active = false, phase = 'idle';     // idle | needmodel | loading | ready | listening | stopping
   let rec = null, run = null, finished = false, last = null, progress = 0, spans = new Map(), raf = 0, initTried = false;
+  let segs = [], chaining = false, alerted = new Set(), lastAlert = 0, actx = null;   // auto-continue segments, error alert state
   const cfg = { free: false, s: 1, from: 1, to: 7, custom: false };
   const P = () => c.prefs();
   const idx = () => c.idx();
   let wc = null;
   const wordCount = (s, a) => (wc || (wc = refWordCount(idx().layoutWordCount)))(s, a);
-  const passage = () => (cfg.free && !P().recTest ? null : { s: cfg.s, from: cfg.from, to: cfg.to });
+  const auto = () => P().recAuto !== false;      // keep going: next page, then next surah
+  const passage = () => (cfg.free ? null : { s: cfg.s, from: cfg.from, to: auto() ? AYAH_COUNTS[cfg.s - 1] : cfg.to });
 
   /* ---------- panel ---------- */
   function panelHTML() {
@@ -38,7 +40,35 @@ export function createRecite(c) {
         <button class="btn sm" id="rcDlBtn" data-m="rcdl" hidden>تنزيل</button>
       </div></div>`;
   }
-  const label = () => { const p = passage(); return p ? `سورة ${SURAH_NAMES[p.s - 1]} • آية ${p.from}${p.to !== p.from ? ' – ' + p.to : ''}` : 'تلاوة حرة (أي موضع)'; };
+  const label = () => cfg.free ? 'تلاوة حرة (أي موضع)'
+    : `سورة ${SURAH_NAMES[cfg.s - 1]} • آية ${cfg.from}${auto() ? ' وما بعدها' : cfg.to !== cfg.from ? ' – ' + cfg.to : ''}`;
+
+  /* ---------- mistake alert: short vibration + light beep ---------- */
+  function warm() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }
+  function alertNow() {
+    const t = Date.now(); if (t - lastAlert < 600) return; lastAlert = t;
+    try { if (navigator.vibrate) navigator.vibrate([90, 50, 90]); } catch (e) {}
+    try {
+      warm(); const o = actx.createOscillator(), g = actx.createGain(), n = actx.currentTime;
+      o.type = 'sine'; o.frequency.value = 1100;
+      g.gain.setValueAtTime(0.0001, n); g.gain.exponentialRampToValueAtTime(0.12, n + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.12);
+      o.connect(g); g.connect(actx.destination); o.start(n); o.stop(n + 0.14);
+    } catch (e) {}
+  }
+  function checkAlert() {
+    let fresh = false;
+    for (const id of rec.errors()) if (!alerted.has(id)) { alerted.add(id); fresh = true; }
+    if (fresh) alertNow();
+  }
+
+  /* ---------- results of one or several segments ---------- */
+  function combine(ss) {
+    const t = { total: 0, read: 0, wrong: 0, omitted: 0, missing: 0, added: 0, segments: [] };
+    ss.forEach(x => { for (const k of ['total', 'read', 'wrong', 'omitted', 'missing', 'added']) t[k] += x[k]; t.segments.push(...x.segments); });
+    t.score = t.total ? Math.max(0, Math.min(100, Math.round(100 * t.read / (t.total + t.added)))) : 0;
+    t.segments.sort((a, b) => a.s - b.s || a.from - b.from);
+    return t;
+  }
 
   function ui() {
     if (!$('#rcPanel')) return;
@@ -87,14 +117,16 @@ export function createRecite(c) {
   function onGo() {                                   // runs inside the tap: the microphone must be opened here
     if (phase === 'listening') return stop();
     if (phase !== 'ready') return;
-    let prepared;
+    let prepared; warm();
     try { prepared = eng.prepareMic(); } catch (e) { return W.toast(micMsg(e)); }
     start(prepared);
   }
   const micMsg = e => e && e.reason === 'denied' ? 'لم يُسمح باستخدام الميكروفون. فعّله من إعدادات التطبيق.' : e && e.reason === 'insecure-context' ? 'الميكروفون يحتاج اتصالًا آمنًا' : 'تعذر فتح الميكروفون';
 
-  async function start(prepared) {
+  async function start(prepared, keep = false) {
     const p = passage();
+    if (!keep) segs = [];
+    alerted = new Set();
     rec = createRecitation({ passage: p, wordCount }); finished = false; last = null;
     phase = 'listening'; ui(); paint();
     try {
@@ -107,8 +139,24 @@ export function createRecite(c) {
   function onEvent(ev) {
     if (!rec) return;
     rec.push(ev);
-    if (ev.k === 'pos' && ev.state === 'locked' && ev.at && P().follow !== false) followTo(ev.at.s, ev.at.a);
+    if (P().recAlert !== false) checkAlert();
+    if (ev.k === 'pos' && ev.state === 'locked' && ev.at && (auto() || P().follow !== false)) followTo(ev.at.s, ev.at.a);
+    if (auto() && rec.reachedEnd && !chaining) chain();
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
+  }
+  /** The surah was recited to its last word: carry straight on with the next surah (same recitation, no tap needed). */
+  async function chain() {
+    const done = rec, ps = done.passage;
+    if (!ps || ps.s >= 114 || !run) return;
+    chaining = true;
+    try {
+      const prepared = eng.prepareMic(), old = run; run = null;
+      try { await old.stop(); } catch (e) { console.error(e); }
+      segs.push(done); cfg.s = ps.s + 1; cfg.from = 1; cfg.custom = true;
+      W.toast('السورة التالية: ' + SURAH_NAMES[cfg.s - 1]);
+      await start(prepared, true);
+    } catch (e) { console.error(e); phase = 'ready'; ui(); }
+    chaining = false;
   }
   function followTo(s, a) {
     const i = idx(); if (!i) return;
@@ -117,24 +165,27 @@ export function createRecite(c) {
   }
 
   async function stop() {
-    if (phase !== 'listening') return;
+    if (phase !== 'listening' || chaining) return;
     phase = 'stopping'; ui();
     try { await run.stop(); } catch (e) { console.error(e); }
     run = null; finish();
   }
   function finish() {
     finished = true; phase = 'ready';
-    const sum = rec.summary({ countUnreached: P().recTest });
-    const p = passage();
-    const seg = sum.segments[0];
-    last = { ...sum, mode: P().recTest ? 'test' : 'recite', p };
-    if (sum.total > 0 && (seg || p)) {
-      const a0 = p ? p.from : seg.from, a1 = p ? p.to : seg.to, s0 = p ? p.s : seg.s;
-      const d = new Date(), pad = n => String(n).padStart(2, '0');
-      W.state().mushaf.sessions = mergeSessions([{ ts: Date.now(), date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, mode: last.mode, s: s0, from: a0, to: a1,
-        score: sum.score, total: sum.total, read: sum.read, wrong: sum.wrong, omitted: sum.omitted + sum.missing, added: sum.added }], W.state().mushaf.sessions);
-      W.save();
-    }
+    let recs = segs.concat(rec ? [rec] : []);
+    if (auto()) recs = recs.filter(r => !r.passage || r.position);          // a segment nothing was recited in is dropped
+    if (!recs.length) { finished = false; rec = null; segs = []; paint(); ui(); return W.toast('لم أسمع تلاوة'); }
+    if (auto()) recs.forEach(r => r.trim());                                // only what was actually reached counts
+    const test = P().recTest, opts = { countUnreached: test };
+    const sums = recs.map(r => r.summary(opts)), sum = combine(sums);
+    last = { ...sum, mode: test ? 'test' : 'recite', p: recs[recs.length - 1].passage, recs };
+    const d = new Date(), pad = n => String(n).padStart(2, '0'), date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, rows = [];
+    recs.forEach((r, i) => {
+      const sm = sums[i], p = r.passage, sg = sm.segments[0];
+      if (sm.total > 0 && (sg || p)) rows.push({ ts: Date.now() + i, date, mode: last.mode, s: p ? p.s : sg.s, from: p ? p.from : sg.from, to: p ? p.to : sg.to,
+        score: sm.score, total: sm.total, read: sm.read, wrong: sm.wrong, omitted: sm.omitted + sm.missing, added: sm.added });
+    });
+    if (rows.length) { W.state().mushaf.sessions = mergeSessions(rows, W.state().mushaf.sessions); W.save(); }
     paint(); ui(); openResult();
   }
 
@@ -150,42 +201,48 @@ export function createRecite(c) {
     spans.forEach(e => e.classList.remove(...CLS));
     const badge = $('#mzPages'); if (badge) badge.dataset.rc = active ? '1' : '0';
     if (!active) return;
-    const p = passage(), test = P().recTest;
-    const inP = (s, a) => p && s === p.s && a >= p.from && a <= p.to;
+    const p = passage(), test = P().recTest, hide = P().recHide;
+    const live = rec && (phase === 'listening' || phase === 'stopping' || finished);
+    const V = live ? rec.view({ countUnreached: test && finished }) : null;
+    const lay = new Map();                                      // layout word -> strongest status
+    if (V) {
+      const put = (ord, cls, rank) => { const r = fromOrd(ord), k = ayahId(r.s, r.a) + ':' + refToLayout(r.s, r.a, r.w), o = lay.get(k); if (!o || rank > o.rank) lay.set(k, { cls, rank }); };
+      V.status.forEach((st, ord) => put(ord, st === ST.READ ? 'rd-read' : st === ST.WRONG ? 'rd-wrong' : st === ST.OMIT ? 'rd-omit' : 'rd-miss', PRIO[st]));
+      V.sus.forEach(ord => put(ord, 'rd-sus', 0.5));
+    }
     const posA = rec && rec.position ? rec.position : null;
-    if (test && !finished && p) {                               // hide the passage while the reader recites from memory
-      const hide = P().recHide;
-      spans.forEach(e => {
+    if (test && !finished) {                                    // hide the text while the reader recites from memory (passage, or the whole page in free mode)
+      spans.forEach((e, key) => {
         const s = +e.dataset.s, a = +e.dataset.a, w = +e.dataset.w;
-        if (!inP(s, a)) return;
+        if (p && !(s === p.s && a >= p.from && a <= p.to)) return;
         if (hide === 'hint' && w === 1) return;
-        if (hide === 'ayah' && posA && s === posA.s && a < posA.a) return;     // finished ayahs are shown again
+        if (hide === 'ayah' && posA && (s < posA.s || (s === posA.s && a < posA.a))) return;     // finished ayahs are shown again
+        if (hide === 'word' && lay.has(key) && lay.get(key).cls === 'rd-read') return;           // each word appears as it is recited
         e.classList.add('hid');
       });
     }
-    if (!rec || !(phase === 'listening' || phase === 'stopping' || finished)) return;
-    const { status, sus, added } = rec.view({ countUnreached: test && finished });
-    const lay = new Map();                                      // layout word -> strongest status
-    const put = (ord, cls, rank) => { const r = fromOrd(ord), k = ayahId(r.s, r.a) + ':' + refToLayout(r.s, r.a, r.w), o = lay.get(k); if (!o || rank > o.rank) lay.set(k, { cls, rank }); };
-    status.forEach((st, ord) => put(ord, st === ST.READ ? 'rd-read' : st === ST.WRONG ? 'rd-wrong' : st === ST.OMIT ? 'rd-omit' : 'rd-miss', PRIO[st]));
-    sus.forEach(ord => put(ord, 'rd-sus', 0.5));
+    if (!V) return;
     lay.forEach((v, k) => { const e = spans.get(k); if (e && !(e.classList.contains('hid') && !finished)) e.classList.add(v.cls); });
-    added.forEach((n, ord) => { const r = fromOrd(ord), e = spans.get(ayahId(r.s, r.a) + ':' + refToLayout(r.s, r.a, r.w)); if (e) e.classList.add('rd-add'); });
+    V.added.forEach((n, ord) => { const r = fromOrd(ord), e = spans.get(ayahId(r.s, r.a) + ':' + refToLayout(r.s, r.a, r.w)); if (e) e.classList.add('rd-add'); });
     if (posA && !finished) { const e = spans.get(ayahId(posA.s, posA.a) + ':' + refToLayout(posA.s, posA.a, posA.w)); if (e) e.classList.add('rd-cur'); }
   }
 
   /* ---------- sheets ---------- */
   const seg = c.seg, sw = c.sw;
   function openPassageSheet() {
-    const p = P();
+    const p = P(), au = auto();
+    const hideNote = { all: 'يُخفى النص كله حتى تنتهي.', ayah: 'تظهر كل آية بعد أن تُنهيها.', hint: 'تظهر أول كلمة من كل آية.', word: 'تظهر كل كلمة عند نطقها صحيحة.' }[p.recHide] || '';
     c.sheet(`<h3 class="sh-title">المقطع والوضع</h3>
       <div class="mz-set"><span>الوضع</span>${seg([[0, 'تسميع (يظهر النص)'], [1, 'اختبار حفظ (يُخفى النص)']], p.recTest ? 1 : 0, 'rcmode')}</div>
-      ${p.recTest ? `<div class="mz-set"><span>إخفاء النص</span>${seg([['all', 'المقطع كله'], ['ayah', 'آية آية'], ['hint', 'تلميح أول كلمة']], p.recHide, 'rchide')}</div>` : `<div class="mz-set row"><span>تلاوة حرة (أبدأ من أي موضع)</span>${sw(cfg.free, 'rcfree')}</div>`}
-      ${cfg.free && !p.recTest ? '<p class="sh-msg">سيتعرّف التطبيق على موضعك تلقائيًا وتُعلَّم الكلمات التي تتلوها.</p>' : `
+      ${p.recTest ? `<div class="mz-set"><span>إخفاء النص</span>${seg([['all', 'الكل'], ['ayah', 'آية آية'], ['hint', 'تلميح'], ['word', 'كلمة كلمة']], p.recHide, 'rchide')}<small class="muted">${hideNote}</small></div>` : ''}
+      <div class="mz-set row"><span>تلاوة حرة (أبدأ من أي موضع)</span>${sw(cfg.free, 'rcfree')}</div>
+      ${cfg.free ? `<p class="sh-msg">${p.recTest ? 'اختبار حر: يُخفى ما في الصفحة، ويتعرّف التطبيق على موضعك تلقائيًا وينتقل معك بين الصفحات والسور.' : 'سيتعرّف التطبيق على موضعك تلقائيًا وتُعلَّم الكلمات التي تتلوها.'}</p>` : `
+      <div class="mz-set row"><span>متابعة تلقائية (الصفحة ثم السورة التالية)</span>${sw(au, 'rcauto')}</div>
       <label class="mz-f">السورة<select data-rcinp="s">${SURAH_NAMES.map((n, i) => `<option value="${i + 1}" ${cfg.s === i + 1 ? 'selected' : ''}>${i + 1}. ${n}</option>`).join('')}</select></label>
       <div class="row2"><label>من آية<input type="number" inputmode="numeric" min="1" max="${AYAH_COUNTS[cfg.s - 1]}" value="${cfg.from}" data-rcinp="from"></label>
-      <label>إلى آية<input type="number" inputmode="numeric" min="1" max="${AYAH_COUNTS[cfg.s - 1]}" value="${cfg.to}" data-rcinp="to"></label></div>
-      <button class="btn wide" data-m="rcpage" style="margin-top:10px">مقطع الصفحة الحالية</button>`}
+      ${au ? '' : `<label>إلى آية<input type="number" inputmode="numeric" min="1" max="${AYAH_COUNTS[cfg.s - 1]}" value="${cfg.to}" data-rcinp="to"></label>`}</div>
+      <button class="btn wide" data-m="rcpage" style="margin-top:10px">ابدأ من الصفحة الحالية</button>`}
+      <div class="mz-set row"><span>تنبيه عند الخطأ (اهتزاز وصوت خفيف)</span>${sw(p.recAlert !== false, 'rcalert')}</div>
       <div class="sh-actions" style="margin-top:12px"><button class="btn primary" data-m="rcdone">تم</button></div>`, 'rcpass');
   }
   function setFromPage() {
@@ -196,7 +253,7 @@ export function createRecite(c) {
 
   function openResult() {
     const l = last; if (!l) return;
-    const rows = (rec ? rec.perAyah({ countUnreached: l.mode === 'test' }) : []).filter(r => r.wrong || r.omitted || r.missing).slice(0, 8);
+    const rows = (l.recs || []).flatMap(r => r.perAyah({ countUnreached: l.mode === 'test' })).filter(r => r.wrong || r.omitted || r.missing).slice(0, 8);
     const fixes = rows.map(r => `<div class="rc-row"><span><b>${esc(SURAH_NAMES[r.s - 1])} • آية ${r.a}</b><small>${[r.wrong ? `✕ خاطئة ${r.wrong}` : '', r.omitted ? `○ ناقصة ${r.omitted}` : '', r.missing ? `○ لم تُتلَ ${r.missing}` : ''].filter(Boolean).join(' • ')}</small></span><button class="btn sm" data-m="rcplay" data-s="${r.s}" data-a="${r.a}">استمع للصحيح</button></div>`).join('');
     c.sheet(`<h3 class="sh-title">${l.mode === 'test' ? 'نتيجة اختبار الحفظ' : 'نتيجة التسميع'}</h3>
       <div class="rc-score"><b>${l.score}٪</b><span>${l.read} كلمة صحيحة من ${l.total}</span></div>
@@ -236,13 +293,15 @@ export function createRecite(c) {
       case 'rcgo': onGo(); break;
       case 'rcdl': loadModel(); break;
       case 'rcpass': if (phase === 'listening') break; openPassageSheet(); break;
-      case 'rcdone': W.closeSheet(); finished = false; rec = null; paint(); ui(); break;
-      case 'rcmode': P().recTest = v === '1'; if (P().recTest) cfg.free = false; W.save(); finished = false; rec = null; openPassageSheet(); paint(); ui(); break;
+      case 'rcdone': W.closeSheet(); finished = false; rec = null; segs = []; paint(); ui(); break;
+      case 'rcmode': P().recTest = v === '1'; W.save(); finished = false; rec = null; segs = []; openPassageSheet(); paint(); ui(); break;
       case 'rchide': P().recHide = v; W.save(); openPassageSheet(); paint(); break;
+      case 'rcauto': P().recAuto = !auto(); W.save(); openPassageSheet(); ui(); paint(); break;
+      case 'rcalert': P().recAlert = P().recAlert === false; W.save(); openPassageSheet(); break;
       case 'rcfree': cfg.free = !cfg.free; cfg.custom = true; openPassageSheet(); ui(); break;
       case 'rcpage': setFromPage(); cfg.custom = true; openPassageSheet(); ui(); paint(); break;
       case 'rcplay': W.closeSheet(); c.startPlay(+t.dataset.s, +t.dataset.a, +t.dataset.a); break;
-      case 'rcretry': W.closeSheet(); finished = false; rec = null; paint(); ui(); break;
+      case 'rcretry': W.closeSheet(); finished = false; rec = null; segs = []; paint(); ui(); break;
       case 'rclog': openLogSheet(); break;
       case 'rcresultback': openResult(); break;
       case 'rcsave': {
@@ -289,7 +348,7 @@ export function createRecite(c) {
     async debugRun(samples16k, { passageOverride } = {}) {
       if (phase !== 'ready') throw new Error('engine not ready: ' + phase);
       const p = passageOverride !== undefined ? passageOverride : passage();
-      rec = createRecitation({ passage: p, wordCount }); finished = false; last = null; phase = 'listening'; ui(); paint();
+      segs = []; alerted = new Set(); rec = createRecitation({ passage: p, wordCount }); finished = false; last = null; phase = 'listening'; ui(); paint();
       run = await eng.start({ passage: p, prepared: null, onEvent });
       await run.feed(samples16k, 16000); await run.feed(new Float32Array(48000), 16000);
       await stop();
