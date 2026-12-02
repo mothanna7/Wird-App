@@ -2,6 +2,7 @@
 import { createPlan } from '../core/plan.js';
 import { ayahUrl, reciterById, DEFAULT_RECITER } from './reciters.js';
 import { resolve } from './store.js';
+import * as bg from './background.js';
 
 export function createPlayer() {
   const audio = new Audio();
@@ -42,6 +43,8 @@ export function createPlayer() {
     try { await audio.play(); playing = true; emit('state', { playing }); }
     catch (e) { if (my === token) fail(e); return; }
     setMeta({ title: `آية ${st.a}`, artist: reciter.name, album: `سورة ${st.s}` });
+    bg.meta(st.s, st.kind === 'basmala' ? 1 : st.a, reciter.name);
+    bg.state('playing');
     preloadNext(st);
   }
   function preloadNext(st) {
@@ -49,11 +52,11 @@ export function createPlayer() {
     if (st.a < plan.to) pre.src = ayahUrl(reciter, st.s, st.a + 1);
   }
   function fail(e) {
-    playing = false; emit('state', { playing });
+    playing = false; bg.state('paused'); emit('state', { playing });
     emit('error', { message: navigator.onLine === false ? 'لا يوجد اتصال، نزّل السورة للاستماع دون إنترنت' : 'تعذر تشغيل الصوت', error: e });
   }
   function finish() {
-    playing = false; step = null;
+    playing = false; step = null; bg.state('none');
     emit('state', { playing }); emit('done', { plan });
   }
 
@@ -74,15 +77,15 @@ export function createPlayer() {
     get speed() { return speed; },
 
     /** opts: { s, from, to, repeatAyah, repeatRange, basmala } */
-    play(opts) { mediaSession(); plan = createPlan(opts); return startStep(plan.current()); },
-    pause() { audio.pause(); playing = false; emit('state', { playing }); },
-    resume() { if (!plan || !step) return; audio.play().then(() => { playing = true; emit('state', { playing }); }).catch(fail); },
+    play(opts) { mediaSession(); bg.bind({ play: () => api.resume(), pause: () => api.pause(), next: () => api.next(), prev: () => api.prev() }); bg.askNotifications(); plan = createPlan(opts); return startStep(plan.current()); },
+    pause() { audio.pause(); playing = false; bg.state('paused'); emit('state', { playing }); },
+    resume() { if (!plan || !step) return; audio.play().then(() => { playing = true; bg.state('playing'); emit('state', { playing }); }).catch(fail); },
     toggle() { if (playing) api.pause(); else api.resume(); },
     next() { if (!plan) return; const cur = step; let n = plan.next();
       while (n && cur && n.kind === 'ayah' && n.a === cur.a && n.pass === cur.pass && n.rep > 1) n = plan.next();   // skip remaining repeats
       return startStep(n); },
     prev() { if (!plan) return; if (audio.currentTime > 3) { audio.currentTime = 0; return; } return startStep(plan.prev()); },
-    stop() { token++; audio.pause(); audio.removeAttribute('src'); audio.load(); playing = false; step = null; plan = null; emit('state', { playing }); emit('step', null); },
+    stop() { token++; bg.state('none'); audio.pause(); audio.removeAttribute('src'); audio.load(); playing = false; step = null; plan = null; emit('state', { playing }); emit('step', null); },
     setSpeed(v) { speed = +v || 1; audio.playbackRate = speed; audio.defaultPlaybackRate = speed; },
     setReciter(r) { reciter = typeof r === 'string' ? reciterById(r) : r; if (plan && step) { const was = playing; startStep(step).then(() => { if (!was) api.pause(); }); } },
 

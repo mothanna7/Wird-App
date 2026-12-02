@@ -46,3 +46,21 @@ test('sleep timer is gone from the player', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../www/audio/player.js', import.meta.url), 'utf8');
   assert.ok(!/sleep/i.test(src));
 });
+
+import * as bg from '../www/audio/background.js';
+test('background playback: no-op on the web; on Android it wires the media session', async () => {
+  globalThis.window = {};
+  bg._reset(); assert.equal(bg.available(), false);
+  bg.state('playing'); bg.meta(1, 1, 'x'); bg.bind({}); await bg.askNotifications();             // must not throw
+  const calls = [];
+  const fake = { setActionHandler: async (o, h) => calls.push(['h', o.action, typeof h]), setMetadata: async m => calls.push(['m', m]), setPlaybackState: async s => calls.push(['s', s.playbackState]) };
+  globalThis.window = { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: n => (n === 'MediaSession' ? fake : { checkPermissions: async () => ({ display: 'prompt' }), requestPermissions: async () => calls.push(['perm']) }) } };
+  bg._reset(); assert.equal(bg.available(), true);
+  bg.bind({ play() {}, pause() {}, next() {}, prev() {} });
+  bg.meta(2, 255, 'ماهر المعيقلي'); bg.state('playing'); bg.state('none'); await bg.askNotifications();
+  assert.deepEqual(calls.filter(c => c[0] === 'h').map(c => c[1]), ['play', 'pause', 'nexttrack', 'previoustrack']);
+  assert.equal(calls.find(c => c[0] === 'm')[1].title, 'سورة البقرة • آية 255');
+  assert.deepEqual(calls.filter(c => c[0] === 's').map(c => c[1]), ['playing', 'none']);
+  assert.ok(calls.some(c => c[0] === 'perm'));
+  delete globalThis.window;
+});

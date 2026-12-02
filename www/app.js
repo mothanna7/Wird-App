@@ -638,7 +638,7 @@ function viewSettings() {
   <div class="card"><h2>المصادر والتنبيه</h2>
     <p class="muted small" style="margin:0">نص المصحف وتخطيط الصفحات وخطوطها من مجمع الملك فهد لطباعة المصحف الشريف (رواية حفص عن عاصم). التلاوات من موقع EveryAyah وتُبث عبر الإنترنت أو تُحفظ على جهازك فقط. التفاصيل الكاملة في ملف NOTICE.md.</p>
   </div>
-  <p class="empty small">وِرد • الإصدار 1.4 (v9) • ${nf(S.entries.length)} تسجيل</p>`;
+  <p class="empty small">وِرد • الإصدار 1.5 (v10) • ${nf(S.entries.length)} تسجيل</p>`;
 }
 
 /* ============ النوافذ ============ */

@@ -198,33 +198,44 @@ export function createRecite(c) {
   }
   function paint() {
     if (!spans.size && !$('#mzPages')) return;
-    spans.forEach(e => e.classList.remove(...CLS));
     const badge = $('#mzPages'); if (badge) badge.dataset.rc = active ? '1' : '0';
-    if (!active) return;
-    const p = passage(), test = P().recTest, hide = P().recHide;
-    const live = rec && (phase === 'listening' || phase === 'stopping' || finished);
-    const V = live ? rec.view({ countUnreached: test && finished }) : null;
-    const lay = new Map();                                      // layout word -> strongest status
-    if (V) {
-      const put = (ord, cls, rank) => { const r = fromOrd(ord), k = ayahId(r.s, r.a) + ':' + refToLayout(r.s, r.a, r.w), o = lay.get(k); if (!o || rank > o.rank) lay.set(k, { cls, rank }); };
-      V.status.forEach((st, ord) => put(ord, st === ST.READ ? 'rd-read' : st === ST.WRONG ? 'rd-wrong' : st === ST.OMIT ? 'rd-omit' : 'rd-miss', PRIO[st]));
-      V.sus.forEach(ord => put(ord, 'rd-sus', 0.5));
+    const want = new Map(), hidden = new Set();                 // word key -> classes it should have now
+    const add = (k, cls) => { const a = want.get(k); if (a) a.push(cls); else want.set(k, [cls]); };
+    const key = r => ayahId(r.s, r.a) + ':' + refToLayout(r.s, r.a, r.w);
+    if (active) {
+      const p = passage(), test = P().recTest, hide = P().recHide;
+      const live = rec && (phase === 'listening' || phase === 'stopping' || finished);
+      const V = live ? rec.view({ countUnreached: test && finished }) : null;
+      const lay = new Map();                                    // layout word -> strongest status
+      if (V) {
+        const put = (ord, cls, rank) => { const k = key(fromOrd(ord)), o = lay.get(k); if (!o || rank > o.rank) lay.set(k, { cls, rank }); };
+        V.status.forEach((st, ord) => put(ord, st === ST.READ ? 'rd-read' : st === ST.WRONG ? 'rd-wrong' : st === ST.OMIT ? 'rd-omit' : 'rd-miss', PRIO[st]));
+        V.sus.forEach(ord => put(ord, 'rd-sus', 0.5));
+      }
+      const posA = rec && rec.position ? rec.position : null;
+      if (test && !finished) {                                  // hide the text while the reader recites from memory (passage, or the whole page in free mode)
+        spans.forEach((e, k) => {
+          const s = +e.dataset.s, a = +e.dataset.a, w = +e.dataset.w;
+          if (p && !(s === p.s && a >= p.from && a <= p.to)) return;
+          if (hide === 'hint' && w === 1) return;
+          if (hide === 'ayah' && posA && (s < posA.s || (s === posA.s && a < posA.a))) return;   // finished ayahs are shown again
+          if (hide === 'word' && lay.has(k) && lay.get(k).cls === 'rd-read') return;             // each word appears as it is recited
+          hidden.add(k); add(k, 'hid');
+        });
+      }
+      if (V) {
+        lay.forEach((v, k) => { if (spans.has(k) && !(hidden.has(k) && !finished)) add(k, v.cls); });
+        V.added.forEach((n, ord) => { const k = key(fromOrd(ord)); if (spans.has(k)) add(k, 'rd-add'); });
+        if (posA && !finished) { const k = key(posA); if (spans.has(k)) add(k, 'rd-cur'); }
+      }
     }
-    const posA = rec && rec.position ? rec.position : null;
-    if (test && !finished) {                                    // hide the text while the reader recites from memory (passage, or the whole page in free mode)
-      spans.forEach((e, key) => {
-        const s = +e.dataset.s, a = +e.dataset.a, w = +e.dataset.w;
-        if (p && !(s === p.s && a >= p.from && a <= p.to)) return;
-        if (hide === 'hint' && w === 1) return;
-        if (hide === 'ayah' && posA && (s < posA.s || (s === posA.s && a < posA.a))) return;     // finished ayahs are shown again
-        if (hide === 'word' && lay.has(key) && lay.get(key).cls === 'rd-read') return;           // each word appears as it is recited
-        e.classList.add('hid');
-      });
-    }
-    if (!V) return;
-    lay.forEach((v, k) => { const e = spans.get(k); if (e && !(e.classList.contains('hid') && !finished)) e.classList.add(v.cls); });
-    V.added.forEach((n, ord) => { const r = fromOrd(ord), e = spans.get(ayahId(r.s, r.a) + ':' + refToLayout(r.s, r.a, r.w)); if (e) e.classList.add('rd-add'); });
-    if (posA && !finished) { const e = spans.get(ayahId(posA.s, posA.a) + ':' + refToLayout(posA.s, posA.a, posA.w)); if (e) e.classList.add('rd-cur'); }
+    spans.forEach((e, k) => {                                   // touch only the words whose look changed
+      const n = (want.get(k) || []).join(' '), o = e._rc || '';
+      if (n === o) return;
+      if (o) e.classList.remove(...o.split(' '));
+      if (n) e.classList.add(...n.split(' '));
+      e._rc = n;
+    });
   }
 
   /* ---------- sheets ---------- */
